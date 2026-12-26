@@ -1,7 +1,7 @@
 # KisakiGals 项目功能概述与设计规范
 
 > **项目定位**：Windows 桌面端 Galgame（视觉小说）本地收藏、游玩时长追踪、插件扩展与多源百科探索管理器  
-> **当前版本**：`v1.2.0`  
+> **当前版本**：`v1.2.1`  
 > **技术栈**：Flutter 3.x (Windows Desktop · Fluent 2 / `fluent_ui`) + Riverpod + SQLite (FFI) + Win32 / GDI+ / DWM Native C++
 
 ---

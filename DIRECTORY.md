@@ -44,7 +44,7 @@ KisakiGals/
 ├── windows/                             # Windows 桌面平台原生 C++ / CMake Runner (含自绘 Fluent 托盘弹出菜单 tray_popup.cpp)
 ├── test/                                # 自动化测试套件 (单元测试、Fluent 2 各模块 Widget 测试与插件系统测试)
 │   └── dll/                             # 离线单元测试所依赖的原生 sqlite3.dll
-├── site/                                # 官方产品发布页（Hallmark 规范 + 多线路国内镜像加速，由 GitHub Actions 部署至 Pages）
+├── site/                                # 官方产品发布页（简洁现代静态站点 + 多线路国内镜像加速，由 GitHub Actions 部署至 Pages）
 ├── .github/workflows/                   # GitHub Actions 自动化流水线（Pages 发布页构建与 Release 资产同步）
 ├── tool/                                # Release 打包脚本与 Inno Setup 安装配置
 │   ├── ChineseSimplified.isl            # Inno Setup 简体中文语言包

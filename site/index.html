@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KisakiGals — Windows 本地 Galgame 收藏与游玩管理器</title>
-  <meta name="description" content="KisakiGals 是面向 Windows 的开源本地 Galgame 管理器：聚合九大元数据源、秒级游玩计时、取消游戏置顶、存档智能备份、AI 推荐与可扩展插件市场，提供国内高速镜像下载。">
+  <title>KisakiGals — Windows 本地 Galgame 管理器</title>
+  <meta name="description" content="KisakiGals — 简洁现代的 Windows 本地 Galgame 收藏、计时、存档与百科管理器，支持国内多镜像高速下载。">
   <meta name="color-scheme" content="light dark">
   <script>
     try {
-      var savedScheme = localStorage.getItem('color-scheme');
-      if (savedScheme === 'light' || savedScheme === 'dark') {
-        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      var saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
       }
     } catch (e) {}
     document.documentElement.classList.add('js');
@@ -20,36 +20,35 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   <a class="skip-link" href="#main-content">跳至主要内容</a>
 
   <header class="site-header">
     <div class="container nav-inner">
       <a class="brand" href="#top" aria-label="KisakiGals 首页">
-        <img class="brand-mark" src="assets/logo.png" alt="" width="28" height="28">
+        <img class="brand-mark" src="assets/logo.png" alt="" width="26" height="26">
         <span>KisakiGals</span>
       </a>
 
       <nav class="nav-links" aria-label="主导航">
-        <a href="#download">高速下载</a>
-        <a href="#screens">界面预览</a>
-        <a href="#features">核心能力</a>
-        <a href="#changelog">更新说明</a>
-        <a href="#faq">常见问题</a>
+        <a href="#screens">界面</a>
+        <a href="#features">特性</a>
+        <a href="#download">下载</a>
       </nav>
 
       <div class="nav-actions">
         <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色或深色外观">
-          <svg class="icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <svg class="icon-sun" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <circle cx="8" cy="8" r="3.2" stroke="currentColor" stroke-width="1.4"/>
             <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg>
-          <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M13.2 9.8A5.6 5.6 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
           </svg>
           <span class="sr-only">切换外观</span>
         </button>
         <a class="icon-btn" href="https://github.com/MusaLunar/KisakiGals" target="_blank" rel="noopener">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 0C3.58 0 0 3.65 0 8.15c0 3.6 2.29 6.65 5.47 7.73.4.08.55-.18.55-.39 0-.19-.01-.82-.01-1.49-2.01.38-2.53-.5-2.69-.96-.09-.23-.48-.96-.82-1.15-.28-.15-.68-.53-.01-.54.63-.01 1.08.59 1.23.84.72 1.23 1.87.89 2.33.67.07-.53.28-.89.51-1.09-1.78-.2-3.64-.91-3.64-4.05 0-.89.31-1.63.82-2.2-.08-.2-.36-1.04.08-2.16 0 0 .67-.22 2.2.84a7.5 7.5 0 0 1 4 0c1.53-1.06 2.2-.84 2.2-.84.44 1.12.16 1.96.08 2.16.51.57.82 1.3.82 2.2 0 3.15-1.87 3.85-3.65 4.05.29.25.54.74.54 1.5 0 1.09-.01 1.97-.01 2.24 0 .21.15.47.55.39A8.16 8.16 0 0 0 16 8.15C16 3.65 12.42 0 8 0Z"/>
           </svg>
           <span>GitHub</span>
@@ -60,339 +59,230 @@
 
   <main id="main-content">
     <section class="hero" id="top">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <h1 class="hero-title">把每部 Galgame 妥帖安放</h1>
-          <p class="hero-lede">面向 Windows 的开源本地视觉小说管理器，整合九大元数据源、秒级游玩计时、取消游戏置顶、存档快照与插件市场。</p>
+      <div class="hero-aura" aria-hidden="true"></div>
+      <div class="container">
+        <a class="hero-badge" href="#download">
+          <span class="badge-ver" id="hero-version">v1.2.1</span>
+          <span>Windows 10 / 11 (x64) · 开源免费</span>
+        </a>
 
-          <div class="hero-actions">
-            <a class="btn-primary" id="hero-download-btn" href="#download" data-asset="setup">
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M9 2.75v8.5m0 0-3.25-3.25M9 11.25l3.25-3.25M3.25 14.5h11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <span id="hero-download-label">下载 v1.2.1 安装包</span>
-            </a>
-            <a class="btn-secondary" href="#download">切换国内高速镜像</a>
-          </div>
+        <h1 class="hero-title">把每部 Galgame 妥帖安放</h1>
+        <p class="hero-sub">专为 Windows 打造的本地视觉小说收藏、计时、存档与百科管理器</p>
 
-          <ul class="hero-facts" aria-label="发行规格">
-            <li id="hero-version">版本 v1.2.1</li>
-            <li>Windows 10 1809 及以上 (x64)</li>
-            <li>AGPL-3.0 开源</li>
-          </ul>
+        <div class="hero-actions">
+          <a class="btn-primary" id="hero-download-btn" href="#download">
+            <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M9 2.75v8.5m0 0-3.25-3.25M9 11.25l3.25-3.25M3.25 14.5h11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="hero-download-label">下载 v1.2.1 安装包</span>
+          </a>
+          <a class="btn-secondary" href="#download">国内加速镜像</a>
         </div>
 
-        <figure class="hero-figure">
-          <div class="screen-frame">
-            <img src="assets/screens/home.png" alt="KisakiGals 主页界面，展示最近游玩、统计卡片与待玩列表" width="1280" height="800" fetchpriority="high">
+        <ul class="hero-meta">
+          <li>内置思源黑体</li>
+          <li>安装版 / 便携版</li>
+          <li>AGPL-3.0</li>
+        </ul>
+
+        <div class="hero-stage-wrap">
+          <div class="hero-stage" id="hero-stage">
+            <div class="hero-stage-inner">
+              <img class="hero-img-light" src="assets/screens/home.png" alt="KisakiGals 浅色主页界面" width="1600" height="1000" fetchpriority="high">
+              <img class="hero-img-dark" src="assets/screens/home_dark.png" alt="KisakiGals 深色主页界面" width="1600" height="1000">
+            </div>
           </div>
-          <figcaption class="hero-caption">KisakiGals 桌面主页：内置思源黑体与 Windows 11 Fluent 2 材质，支持浅色净白与中性深灰。</figcaption>
-        </figure>
+        </div>
       </div>
     </section>
 
-    <section class="band-recessed" id="download" aria-labelledby="download-heading">
+    <section class="section" id="screens" aria-labelledby="screens-heading">
       <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" id="download-heading">下载与国内加速线路</h2>
-            <p class="section-sub">针对国内访问 GitHub Release 速度慢的问题，页面默认启用高速镜像代理，可一键测速自动切至最快节点或随时切回 GitHub 官方直连。</p>
-          </div>
-          <span class="probe-status" id="release-sync-note" role="status" aria-live="polite">当前清单版本 v1.2.1</span>
+        <div class="section-head reveal">
+          <h2 class="section-title" id="screens-heading">克制，且顺手</h2>
+          <p class="section-sub">贴合 Windows 11 桌面质感，深浅双色随心切换</p>
         </div>
 
-        <div class="mirror-toolbar" role="region" aria-label="下载线路选择">
+        <div class="screen-nav-wrap reveal">
+          <div class="screen-tabs" id="screen-tabs" role="tablist" aria-label="界面预览">
+            <span class="screen-pill-thumb" id="screen-pill-thumb" aria-hidden="true"></span>
+            <button class="screen-tab" role="tab" type="button" id="tab-library" aria-selected="true" aria-controls="screen-panel" data-screen="library">游戏库</button>
+            <button class="screen-tab" role="tab" type="button" id="tab-detail" aria-selected="false" aria-controls="screen-panel" data-screen="detail">作品详情</button>
+            <button class="screen-tab" role="tab" type="button" id="tab-stats" aria-selected="false" aria-controls="screen-panel" data-screen="stats">游玩统计</button>
+            <button class="screen-tab" role="tab" type="button" id="tab-ai" aria-selected="false" aria-controls="screen-panel" data-screen="ai">AI 助手</button>
+            <button class="screen-tab" role="tab" type="button" id="tab-add" aria-selected="false" aria-controls="screen-panel" data-screen="add">多源入库</button>
+            <button class="screen-tab" role="tab" type="button" id="tab-settings" aria-selected="false" aria-controls="screen-panel" data-screen="settings">设置</button>
+          </div>
+        </div>
+
+        <div class="showcase-frame reveal" id="screen-panel" role="tabpanel" aria-labelledby="tab-library">
+          <div class="showcase-media" id="showcase-media">
+            <img id="showcase-img" src="assets/screens/library.png" alt="KisakiGals 游戏库界面" width="1600" height="1000" loading="lazy">
+          </div>
+          <p class="showcase-caption" id="showcase-caption">2:3 封面网格与紧凑列表切换，多维筛选与 R18 隐私遮罩</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-heading">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 class="section-title" id="features-heading">专注游玩本身</h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="spot-card reveal" style="--delay: 0ms">
+            <div class="spot-card-inner">
+              <div class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6"/><path d="m13.2 13.2 3.8 3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </div>
+              <h3>九源元数据</h3>
+              <p>整合 VNDB、Bangumi、Steam 等九大站点与中文标签</p>
+            </div>
+          </article>
+
+          <article class="spot-card reveal" style="--delay: 50ms">
+            <div class="spot-card-inner">
+              <div class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.6"/><path d="M10 6.2V10l2.6 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <h3>无感计时与笔记</h3>
+              <p>精准记录每局时长，游戏内一键截屏写下感想</p>
+            </div>
+          </article>
+
+          <article class="spot-card reveal" style="--delay: 100ms">
+            <div class="spot-card-inner">
+              <div class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="2.4" stroke="currentColor" stroke-width="1.6"/><path d="M3 8h14" stroke="currentColor" stroke-width="1.6"/></svg>
+              </div>
+              <h3>取消游戏置顶</h3>
+              <p>按作品安全解除全屏强制置顶，切屏更自由</p>
+            </div>
+          </article>
+
+          <article class="spot-card reveal" style="--delay: 150ms">
+            <div class="spot-card-inner">
+              <div class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h6.8l3.7 3.7v6.8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 4v4h5V4M7 16v-4h6v4" stroke="currentColor" stroke-width="1.6"/></svg>
+              </div>
+              <h3>存档自动快照</h3>
+              <p>智能探测存档位置，退出自动备份、随时还原</p>
+            </div>
+          </article>
+
+          <article class="spot-card reveal" style="--delay: 200ms">
+            <div class="spot-card-inner">
+              <div class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M8.5 3.5h3v2.2a1.8 1.8 0 1 0 2.5 2.5h2.5v3h-2.2a1.8 1.8 0 1 0 0 3.6h2.2v1.7h-13v-13h5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              </div>
+              <h3>插件扩展市场</h3>
+              <p>内置市场一键安装，支持 Locale Emulator 转区</p>
+            </div>
+          </article>
+
+          <article class="spot-card reveal" style="--delay: 250ms">
+            <div class="spot-card-inner">
+              <div class="bento-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 6.5c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5v7c0 1.4-2.7 2.5-6 2.5s-6-1.1-6-2.5v-7Z" stroke="currentColor" stroke-width="1.6"/><path d="M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="currentColor" stroke-width="1.6"/></svg>
+              </div>
+              <h3>纯本地 & AI 助手</h3>
+              <p>数据归属本地，按需接入任意 OpenAI 兼容模型</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="download" aria-labelledby="download-heading">
+      <div class="container download-shell">
+        <div class="section-head reveal">
+          <h2 class="section-title" id="download-heading">获取 KisakiGals</h2>
+          <p class="section-sub">内置国内高速镜像，一键测速自动切至最快节点</p>
+        </div>
+
+        <div class="mirror-bar reveal" role="region" aria-label="下载线路">
           <div class="mirror-picker" id="mirror-picker">
             <button class="mirror-btn" type="button" data-mirror="gh-proxy" aria-pressed="true">
-              <span>国内主力 (gh-proxy)</span>
+              <span>gh-proxy</span>
               <span class="mirror-latency" data-latency="gh-proxy"></span>
             </button>
             <button class="mirror-btn" type="button" data-mirror="ghfast" aria-pressed="false">
-              <span>国内备用一 (ghfast)</span>
+              <span>ghfast</span>
               <span class="mirror-latency" data-latency="ghfast"></span>
             </button>
             <button class="mirror-btn" type="button" data-mirror="ghproxy-net" aria-pressed="false">
-              <span>国内备用二 (ghproxy.net)</span>
+              <span>ghproxy.net</span>
               <span class="mirror-latency" data-latency="ghproxy-net"></span>
             </button>
             <button class="mirror-btn" type="button" data-mirror="moeyy" aria-pressed="false">
-              <span>国内备用三 (moeyy)</span>
+              <span>moeyy</span>
               <span class="mirror-latency" data-latency="moeyy"></span>
             </button>
             <button class="mirror-btn" type="button" data-mirror="direct" aria-pressed="false">
-              <span>GitHub 官方直连</span>
+              <span>GitHub 直连</span>
               <span class="mirror-latency" data-latency="direct"></span>
             </button>
           </div>
 
-          <div class="mirror-actions">
-            <button class="probe-btn" id="probe-mirrors-btn" type="button">测速优选线路</button>
-          </div>
+          <button class="probe-btn" id="probe-mirrors-btn" type="button">测速优选</button>
         </div>
 
         <div class="download-grid">
-          <article class="download-card reveal">
-            <div>
-              <div class="download-card-head">
-                <div>
-                  <h3>Windows 安装版</h3>
-                  <p class="download-file" id="setup-filename">KisakiGals-1.2.1-setup.exe</p>
+          <article class="spot-card reveal" style="--delay: 0ms">
+            <div class="spot-card-inner dl-card-inner">
+              <div>
+                <div class="dl-head">
+                  <div>
+                    <h3>安装版</h3>
+                    <p class="dl-file" id="setup-filename">KisakiGals-1.2.1-setup.exe</p>
+                  </div>
+                  <span class="dl-size" id="setup-size">31.0 MB</span>
                 </div>
-                <span class="download-size" id="setup-size">31.0 MB</span>
+                <p>标准中文向导，覆盖升级保留全部数据</p>
               </div>
-              <p class="download-desc">标准 64 位简体中文安装向导，自动配置开始菜单与可选桌面快捷方式；覆盖升级与卸载均不触碰用户数据库与存档。</p>
-            </div>
 
-            <div class="download-card-actions">
-              <a class="btn-primary" id="setup-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe" rel="noopener">
-                <span>下载安装版</span>
-              </a>
-              <a class="btn-secondary" id="setup-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe" target="_blank" rel="noopener">GitHub 直连</a>
-            </div>
+              <div class="dl-actions">
+                <a class="btn-primary" id="setup-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe" rel="noopener">下载安装版</a>
+                <a class="btn-secondary" id="setup-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe" target="_blank" rel="noopener">直连</a>
+              </div>
 
-            <div class="hash-row">
-              <span class="hash-code" id="setup-sha256">SHA-256 校验码加载中</span>
-              <button class="copy-btn" type="button" data-copy-target="setup-sha256">复制校验码</button>
+              <div class="hash-row">
+                <span class="hash-code" id="setup-sha256">SHA-256 加载中</span>
+                <button class="copy-btn" type="button" data-copy-target="setup-sha256">复制 SHA-256</button>
+              </div>
             </div>
           </article>
 
-          <article class="download-card reveal">
-            <div>
-              <div class="download-card-head">
-                <div>
-                  <h3>Windows 便携版</h3>
-                  <p class="download-file" id="portable-filename">KisakiGals-1.2.1-portable.zip</p>
+          <article class="spot-card reveal" style="--delay: 80ms">
+            <div class="spot-card-inner dl-card-inner">
+              <div>
+                <div class="dl-head">
+                  <div>
+                    <h3>便携版</h3>
+                    <p class="dl-file" id="portable-filename">KisakiGals-1.2.1-portable.zip</p>
+                  </div>
+                  <span class="dl-size" id="portable-size">37.4 MB</span>
                 </div>
-                <span class="download-size" id="portable-size">37.4 MB</span>
+                <p>免安装解压即用，数据随目录自由迁移</p>
               </div>
-              <p class="download-desc">绿色免安装，解压后直接运行 kisakigals.exe；数据库、封面、存档与插件均保存于同级 data 目录，整包拷贝即可跨设备迁移。</p>
-            </div>
 
-            <div class="download-card-actions">
-              <a class="btn-primary" id="portable-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip" rel="noopener">
-                <span>下载便携版</span>
-              </a>
-              <a class="btn-secondary" id="portable-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip" target="_blank" rel="noopener">GitHub 直连</a>
-            </div>
+              <div class="dl-actions">
+                <a class="btn-primary" id="portable-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip" rel="noopener">下载便携版</a>
+                <a class="btn-secondary" id="portable-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip" target="_blank" rel="noopener">直连</a>
+              </div>
 
-            <div class="hash-row">
-              <span class="hash-code" id="portable-sha256">SHA-256 校验码加载中</span>
-              <button class="copy-btn" type="button" data-copy-target="portable-sha256">复制校验码</button>
+              <div class="hash-row">
+                <span class="hash-code" id="portable-sha256">SHA-256 加载中</span>
+                <button class="copy-btn" type="button" data-copy-target="portable-sha256">复制 SHA-256</button>
+              </div>
             </div>
           </article>
         </div>
 
-        <div class="download-foot">
-          <span>随包内置 MSVC 运行库与思源黑体，开箱即用。镜像仅用于下载公开安装包，核对 SHA-256 可确保文件完整。</span>
-          <a class="inline-link" id="all-releases-link" href="https://github.com/MusaLunar/KisakiGals/releases" target="_blank" rel="noopener">查看全部历史版本</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section-band" id="screens" aria-labelledby="screens-heading">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" id="screens-heading">真实界面一览</h2>
-            <p class="section-sub">从收藏管理、作品详情到游玩统计与 AI 推荐，所有页面共享一套克制的桌面信息密度与弹簧交互节奏。</p>
-          </div>
-        </div>
-
-        <div class="screen-tabs" role="tablist" aria-label="功能界面切换">
-          <button class="screen-tab" role="tab" type="button" id="tab-library" aria-selected="true" aria-controls="screen-panel" data-screen="library">游戏库</button>
-          <button class="screen-tab" role="tab" type="button" id="tab-detail" aria-selected="false" aria-controls="screen-panel" data-screen="detail">作品详情</button>
-          <button class="screen-tab" role="tab" type="button" id="tab-home" aria-selected="false" aria-controls="screen-panel" data-screen="home">主页总览</button>
-          <button class="screen-tab" role="tab" type="button" id="tab-stats" aria-selected="false" aria-controls="screen-panel" data-screen="stats">游玩统计</button>
-          <button class="screen-tab" role="tab" type="button" id="tab-ai" aria-selected="false" aria-controls="screen-panel" data-screen="ai">AI 助手</button>
-          <button class="screen-tab" role="tab" type="button" id="tab-add" aria-selected="false" aria-controls="screen-panel" data-screen="add">多源入库</button>
-        </div>
-
-        <div class="showcase-stage reveal" id="screen-panel" role="tabpanel" aria-labelledby="tab-library">
-          <figure class="hero-figure">
-            <div class="screen-frame">
-              <img id="showcase-img" src="assets/screens/library.png" alt="KisakiGals 游戏库界面，展示 2:3 封面网格、状态筛选与侧边筛选栏" width="1280" height="800" loading="lazy">
-            </div>
-          </figure>
-
-          <div class="showcase-note">
-            <h3 id="showcase-title">清晰克制的游戏库</h3>
-            <p id="showcase-desc">2:3 竖版封面网格与紧凑列表随时切换，标题栏搜索与本地库双向同步，支持拖拽可执行程序或游戏目录直接识别入库。</p>
-            <ul class="showcase-points" id="showcase-points">
-              <li><strong>多维筛选</strong><span>按游玩状态、开发商、来源与中文标签秒级过滤</span></li>
-              <li><strong>隐私保护</strong><span>R18 封面支持模糊、占位图或直接显示三种策略</span></li>
-              <li><strong>批量管理</strong><span>单事务批量收藏、改状态与安全移出确认</span></li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="band-recessed" id="features" aria-labelledby="features-heading">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" id="features-heading">专为 Galgame 玩家打磨的细节</h2>
-            <p class="section-sub">不做臃肿的社交平台，专注本地收藏秩序、游玩过程记录与长年累月的数据安全。</p>
-          </div>
-        </div>
-
-        <div class="capabilities-grid">
-          <article class="capability-item reveal">
-            <div class="capability-head">
-              <svg class="capability-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6"/>
-                <path d="m13.2 13.2 3.8 3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-              </svg>
-              <h3>九大元数据源与全景百科</h3>
-            </div>
-            <p>并行检索 VNDB、Bangumi、月幕GAL、Hikarinagi、Steam、鲲Gal、TouchGal、DLsite 与 CnGal，自动合并别名、评分与离线中文标签，并整合发行版本、CV 与跨媒体衍生条目。</p>
-          </article>
-
-          <article class="capability-item reveal">
-            <div class="capability-head">
-              <svg class="capability-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M10 6.2V10l2.6 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <h3>无感计时与取消游戏置顶</h3>
-            </div>
-            <p>提供仅前台计时与运行时计时双模式，支持 F12 游玩路径截屏记笔记；针对部分全屏强行置顶的老引擎作品，可在详情页单独开启「取消游戏置顶」，并可选会话期持续守护。</p>
-          </article>
-
-          <article class="capability-item reveal">
-            <div class="capability-head">
-              <svg class="capability-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h6.8l3.7 3.7v6.8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-                <path d="M7 4v4h5V4M7 16v-4h6v4" stroke="currentColor" stroke-width="1.6"/>
-              </svg>
-              <h3>智能存档探测与原子备份</h3>
-            </div>
-            <p>综合游戏运行期写入追踪、标准用户目录与注册表线索识别存档位置；退出游戏后自动原子备份，恢复前强制留保护快照，换电脑拷贝库目录也能自动重定位路径。</p>
-          </article>
-
-          <article class="capability-item reveal">
-            <div class="capability-head">
-              <svg class="capability-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M8.5 3.5h3v2.2a1.8 1.8 0 1 0 2.5 2.5h2.5v3h-2.2a1.8 1.8 0 1 0 0 3.6h2.2v1.7h-13v-13h5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-              </svg>
-              <h3>插件市场与 LE 转区插件</h3>
-            </div>
-            <p>支持内置插件市场多镜像在线安装与本地 zip 导入，强制 Manifest v1 与 SHA-256 校验；官方 Locale Emulator 插件可在作品详情三点菜单内按作独立开关转区启动。</p>
-          </article>
-
-          <article class="capability-item reveal">
-            <div class="capability-head">
-              <svg class="capability-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <rect x="3" y="4" width="14" height="12" rx="2.2" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M7 10h6M10 7v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-              </svg>
-              <h3>净白界面与阻尼弹簧动效</h3>
-            </div>
-            <p>1.2.1 全面切换至极浅白灰与纯白卡片体系，深色同步中性深灰；结合阻尼弹簧滑动胶囊、方向切页与明暗圆形扩散，同时在流畅模式下自动零开销关闭动画。</p>
-          </article>
-
-          <article class="capability-item reveal">
-            <div class="capability-head">
-              <svg class="capability-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M4 6.5c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5v7c0 1.4-2.7 2.5-6 2.5s-6-1.1-6-2.5v-7Z" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="currentColor" stroke-width="1.6"/>
-              </svg>
-              <h3>本地 SQLite 覆盖索引与 AI 助手</h3>
-            </div>
-            <p>所有收藏与时长记录均存放在本地 SQLite 数据库，通过不可变快照与并发查询合流缓存保证大库流畅；可按需接入 DeepSeek、OpenAI 或本地 Ollama 生成年度总结与推荐。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section-band" id="changelog" aria-labelledby="changelog-heading">
-      <div class="container release-layout">
-        <div>
-          <h2 class="section-title" id="changelog-heading">v1.2.1 更新要点</h2>
-          <p class="section-sub">围绕视觉通透感、弹簧动效、实用窗控与后端查询性能的一次集中打磨。</p>
-          <dl class="release-meta">
-            <div>
-              <dt>当前发布版本</dt>
-              <dd id="changelog-version">v1.2.1</dd>
-            </div>
-            <div>
-              <dt>发布日期</dt>
-              <dd id="changelog-date">2026-12-26</dd>
-            </div>
-            <div>
-              <dt>开源协议</dt>
-              <dd>AGPL-3.0</dd>
-            </div>
-          </dl>
-          <p class="changelog-more">
-            <a class="inline-link" href="https://github.com/MusaLunar/KisakiGals/blob/main/CHANGELOG.md" target="_blank" rel="noopener">阅读完整 CHANGELOG</a>
-          </p>
-        </div>
-
-        <ul class="release-list reveal" id="changelog-items">
-          <li>
-            <h3>净白浅色画布与中性深灰主题</h3>
-            <p>浅色背景改为极浅白灰画布配纯白卡片，深色同步去暖调改为中性深灰，并适配 Mica 与 Acrylic 窗口材质。</p>
-          </li>
-          <li>
-            <h3>Campfire 风格灵动动效套件</h3>
-            <p>引入阻尼弹簧滑动胶囊、错峰回弹入场、方向切页保活栈、悬停微浮按压回弹与明暗切换圆形扩散，流畅模式自动零开销退化。</p>
-          </li>
-          <li>
-            <h3>按作开关「取消游戏置顶」与持续守护</h3>
-            <p>详情页三点菜单新增单作开关，安全清除全屏游戏窗口的 WS_EX_TOPMOST 标志，并可在设置页开启会话期持续巡检守护。</p>
-          </li>
-          <li>
-            <h3>后端仓储缓存与检索性能重构</h3>
-            <p>引入不可变行快照、并发查询合流缓存、250+ 作品后台 Isolate 索引与 SQLite 覆盖索引，显著加快大库加载与检索响应。</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="band-recessed" id="faq" aria-labelledby="faq-heading">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <h2 class="section-title" id="faq-heading">常见问题</h2>
-          </div>
-        </div>
-
-        <div class="faq-list">
-          <details open>
-            <summary>国内下载 GitHub Release 很慢或中断怎么办？</summary>
-            <div class="faq-answer">
-              <p>本页面在下载区内置了 4 条国内加速镜像与 GitHub 官方直连。中文环境下默认已切换到 <code>gh-proxy.com</code> 主力加速线路；若遇单节点波动，点击「测速优选线路」即可自动测速并切至当前网络最快的镜像。</p>
-            </div>
-          </details>
-
-          <details>
-            <summary>安装版和便携版有什么区别？升级会丢失数据吗？</summary>
-            <div class="faq-answer">
-              <p>安装版提供标准中文向导、开始菜单与卸载入口，覆盖升级不会删除已有数据库与存档。便携版解压即可运行，所有数据（<code>kisakigals.db</code>、封面、存档快照、插件）均保存在同目录的 <code>data/</code> 文件夹，方便放进 U 盘或云盘同步。</p>
-            </div>
-          </details>
-
-          <details>
-            <summary>「取消游戏置顶」会破坏游戏画面或导致崩溃吗？</summary>
-            <div class="faq-answer">
-              <p>不会。该功能仅通过 Win32 <code>SetWindowPos(..., HWND_NOTOPMOST)</code> 安全移除窗口的置顶属性，不会强行改写窗口边框或破坏旧 DirectX 渲染上下文。默认仅在启动期自动执行一次，若遇到切屏后重新抢置顶的引擎，可在「设置 / 游戏与启动」开启持续守护。</p>
-            </div>
-          </details>
-
-          <details>
-            <summary>Windows Defender SmartScreen 提示「未知发布者」如何处理？</summary>
-            <div class="faq-answer">
-              <p>由于个人开源软件未购买商业 EV 代码签名证书，首次运行安装包时 Windows 可能会弹出提示。请在下载区复制本页提供的 SHA-256 校验码，使用 PowerShell 执行 <code>Get-FileHash KisakiGals-1.2.1-setup.exe</code> 核对无误后，点击「更多信息」再选择「仍要运行」。</p>
-            </div>
-          </details>
-
-          <details>
-            <summary>如何为日文原版游戏启用 Locale Emulator 转区启动？</summary>
-            <div class="faq-answer">
-              <p>前往应用内的「设置 / 插件与关于 / 浏览插件市场」安装官方 <code>Locale Emulator 转区启动</code> 插件，填入本机 <code>LEProc.exe</code> 路径，随后即可在任意游戏详情页右上角「…」菜单中单独开关该作品的转区启动。</p>
-            </div>
-          </details>
+        <div class="download-status-row">
+          <span id="release-sync-note" role="status" aria-live="polite">v1.2.1 · 随包内置运行库与思源黑体</span>
+          <a class="inline-link" id="all-releases-link" href="https://github.com/MusaLunar/KisakiGals/releases" target="_blank" rel="noopener">全部历史版本 →</a>
         </div>
       </div>
     </section>
@@ -400,16 +290,12 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div class="footer-meta">
-        <span>KisakiGals</span>
-        <span>AGPL-3.0 开源</span>
-        <span>内置 Adobe Source Han Sans 思源黑体</span>
-      </div>
+      <span>KisakiGals · AGPL-3.0</span>
       <div class="footer-links">
-        <a href="https://github.com/MusaLunar/KisakiGals" target="_blank" rel="noopener">源码仓库</a>
-        <a href="https://github.com/MusaLunar/KisakiGals/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/MusaLunar/KisakiGals/issues" target="_blank" rel="noopener">反馈问题</a>
-        <a href="https://github.com/MusaLunar/KisakiGals/blob/main/docs/VIBE_CODING_PLUGIN_GUIDE.md" target="_blank" rel="noopener">插件开发指南</a>
+        <a href="https://github.com/MusaLunar/KisakiGals" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/MusaLunar/KisakiGals/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>
+        <a href="https://github.com/MusaLunar/KisakiGals/issues" target="_blank" rel="noopener">问题反馈</a>
+        <a href="https://github.com/MusaLunar/KisakiGals/blob/main/docs/VIBE_CODING_PLUGIN_GUIDE.md" target="_blank" rel="noopener">插件指南</a>
       </div>
     </div>
   </footer>

@@ -1,5 +1,4 @@
-/* Hallmark · modern-minimal · white archival desktop release site · surface: crisp-neutral, accent: sakura-crimson */
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut decorative status dots, card-in-card grids, and mock window chrome to let real KisakiGals screens and the China mirror workbench carry the page */
+/* KisakiGals Product Release Site — Design Tokens */
 
 :root {
   color-scheme: light dark;
@@ -9,15 +8,15 @@
   --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Fluid Type Scale */
-  --text-hero: clamp(2.125rem, 3.6vw, 3.125rem);
-  --text-section: clamp(1.625rem, 2.5vw, 2.25rem);
-  --text-title: clamp(1.125rem, 1.4vw, 1.25rem);
-  --text-lede: clamp(1rem, 1.25vw, 1.125rem);
-  --text-body: 0.96875rem;
+  --text-hero: clamp(2.375rem, 4.8vw, 3.75rem);
+  --text-section: clamp(1.5rem, 2.6vw, 2.125rem);
+  --text-title: 1.0625rem;
+  --text-lede: clamp(1rem, 1.4vw, 1.1875rem);
+  --text-body: 0.9375rem;
   --text-small: 0.875rem;
   --text-xs: 0.8125rem;
 
-  /* Spacing Scale */
+  /* Spacing */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -28,66 +27,69 @@
   --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
-  --space-20: 84px;
-  --space-24: 108px;
+  --space-20: 88px;
+  --space-24: 112px;
 
   /* Layout */
-  --container-max: 1240px;
-  --nav-height: 62px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --container-max: 1140px;
+  --nav-height: 60px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-pill: 999px;
 
-  /* Z-index */
-  --z-sticky-nav: 30;
-  --z-sticky: 10;
-
   /* Motion */
-  --ease-out: cubic-bezier(0.2, 0.88, 0.3, 1);
-  --ease-spring: cubic-bezier(0.22, 1, 0.34, 1.06);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
   --dur-fast: 160ms;
-  --dur-std: 260ms;
-  --dur-reveal: 420ms;
+  --dur-std: 280ms;
+  --dur-reveal: 520ms;
 
-  /* Color Tokens — Light Default / Dark Automatic via light-dark() */
-  --bg-canvas: light-dark(#f8f9fb, #141619);
-  --bg-surface: light-dark(#ffffff, #1c1f24);
-  --bg-surface-hover: light-dark(#fcfcfd, #22262d);
-  --bg-recessed: light-dark(#f1f3f6, #191c21);
-  --bg-nav: light-dark(rgba(248, 249, 251, 0.86), rgba(20, 22, 25, 0.86));
-  --bg-code: light-dark(#eef1f5, #181b20);
+  /* Neutral Palette (Light White / Neutral Charcoal Dark) */
+  --bg-canvas: light-dark(#f8f9fb, #0e1014);
+  --bg-surface: light-dark(#ffffff, #15181e);
+  --bg-surface-2: light-dark(#f2f4f8, #1b1f27);
+  --bg-glass: light-dark(rgba(255, 255, 255, 0.72), rgba(14, 16, 20, 0.72));
+  --bg-pill: light-dark(rgba(255, 255, 255, 0.85), rgba(25, 29, 36, 0.85));
 
-  --ink-primary: light-dark(#14171c, #f1f3f6);
-  --ink-secondary: light-dark(#4e5563, #a8b0bc);
-  --ink-tertiary: light-dark(#6c7382, #7e8796);
+  --ink-primary: light-dark(#111419, #f3f5f8);
+  --ink-secondary: light-dark(#525a68, #9aa3b2);
+  --ink-tertiary: light-dark(#768091, #6d7686);
 
-  --border-subtle: light-dark(#e4e7ec, #2a2f38);
-  --border-strong: light-dark(#cfd5df, #3a414d);
+  --border-subtle: light-dark(rgba(17, 20, 25, 0.08), rgba(255, 255, 255, 0.08));
+  --border-strong: light-dark(rgba(17, 20, 25, 0.16), rgba(255, 255, 255, 0.16));
 
-  /* Single Disciplined Anchor Hue: Sakura Crimson */
-  --accent: light-dark(#b83b64, #e67fa1);
-  --accent-hover: light-dark(#9e2f54, #f095b3);
-  --accent-active: light-dark(#882647, #d96b90);
-  --accent-ink: light-dark(#ffffff, #141619);
-  --accent-soft: light-dark(rgba(184, 59, 100, 0.1), rgba(230, 127, 161, 0.14));
-  --accent-border: light-dark(rgba(184, 59, 100, 0.34), rgba(230, 127, 161, 0.42));
+  /* Accent: Crisp Win11 Azure + Soft Sakura Aura */
+  --accent: light-dark(#0f6cbd, #58a6ff);
+  --accent-hover: light-dark(#0c5aa0, #79b8ff);
+  --accent-ink: light-dark(#ffffff, #0b0e14);
+  --accent-soft: light-dark(rgba(15, 108, 189, 0.09), rgba(88, 166, 255, 0.14));
+  --accent-border: light-dark(rgba(15, 108, 189, 0.28), rgba(88, 166, 255, 0.36));
 
-  /* Semantic Feedback */
-  --ok-ink: light-dark(#176b42, #6bc492);
-  --ok-soft: light-dark(rgba(23, 107, 66, 0.1), rgba(107, 196, 146, 0.14));
-  --warn-ink: light-dark(#94560b, #e8be5e);
+  /* Ambient & Spotlight Glows */
+  --aura-primary: light-dark(rgba(15, 108, 189, 0.16), rgba(88, 166, 255, 0.22));
+  --aura-secondary: light-dark(rgba(214, 108, 154, 0.14), rgba(230, 127, 161, 0.16));
+  --spot-fill: light-dark(rgba(15, 108, 189, 0.06), rgba(88, 166, 255, 0.11));
+  --spot-border: light-dark(rgba(15, 108, 189, 0.38), rgba(121, 184, 255, 0.5));
+  --dot-grid: light-dark(rgba(17, 20, 25, 0.055), rgba(255, 255, 255, 0.055));
 
-  /* Shadows — Offset & Blur in Light, Strictly None in Dark */
-  --shadow-frame: light-dark(0 18px 42px -18px rgba(20, 23, 28, 0.16), none);
-  --shadow-card: light-dark(0 6px 20px -10px rgba(20, 23, 28, 0.1), none);
-  --shadow-pill: light-dark(0 1px 3px rgba(20, 23, 28, 0.08), none);
+  /* Semantic Status */
+  --ok-ink: light-dark(#157347, #56d388);
+  --ok-soft: light-dark(rgba(21, 115, 71, 0.1), rgba(86, 211, 136, 0.14));
+  --warn-ink: light-dark(#9a5b13, #f0c05a);
 
-  /* Focus Ring */
-  --focus-ring: light-dark(#b83b64, #f095b3);
+  /* Elevation */
+  --shadow-hero: light-dark(
+    0 30px 80px -24px rgba(15, 23, 42, 0.22),
+    0 32px 90px -24px rgba(0, 0, 0, 0.72)
+  );
+  --shadow-card: light-dark(0 10px 28px -14px rgba(15, 23, 42, 0.12), none);
+  --shadow-pill: light-dark(0 2px 8px rgba(15, 23, 42, 0.08), 0 2px 10px rgba(0, 0, 0, 0.35));
+
+  --focus-ring: light-dark(#0f6cbd, #79b8ff);
 }
 
-/* Reflect explicit <meta name="color-scheme"> toggle back into CSS cascade */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
 }

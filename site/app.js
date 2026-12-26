@@ -4,27 +4,27 @@ const MIRROR_STORAGE_KEY = 'kisaki_download_mirror';
 
 const MIRRORS = {
   'gh-proxy': {
-    label: '国内主力 (gh-proxy)',
+    label: 'gh-proxy',
     buildUrl: (raw) => `https://gh-proxy.com/${raw}`,
     probeUrl: 'https://gh-proxy.com/',
   },
   ghfast: {
-    label: '国内备用一 (ghfast)',
+    label: 'ghfast',
     buildUrl: (raw) => `https://ghfast.top/${raw}`,
     probeUrl: 'https://ghfast.top/',
   },
   'ghproxy-net': {
-    label: '国内备用二 (ghproxy.net)',
+    label: 'ghproxy.net',
     buildUrl: (raw) => `https://ghproxy.net/${raw}`,
     probeUrl: 'https://ghproxy.net/',
   },
   moeyy: {
-    label: '国内备用三 (moeyy)',
+    label: 'moeyy',
     buildUrl: (raw) => `https://moeyy.cn/gh-proxy/${raw}`,
     probeUrl: 'https://moeyy.cn/gh-proxy/',
   },
   direct: {
-    label: 'GitHub 官方直连',
+    label: 'GitHub 直连',
     buildUrl: (raw) => raw,
     probeUrl: 'https://github.com/favicon.ico',
   },
@@ -33,69 +33,33 @@ const MIRRORS = {
 const SCREENS = {
   library: {
     src: 'assets/screens/library.png',
-    alt: 'KisakiGals 游戏库界面，展示 2:3 封面网格、状态筛选与侧边筛选栏',
-    title: '清晰克制的游戏库',
-    desc: '2:3 竖版封面网格与紧凑列表随时切换，标题栏搜索与本地库双向同步，支持拖拽可执行程序或游戏目录直接识别入库。',
-    points: [
-      ['多维筛选', '按游玩状态、开发商、来源与中文标签秒级过滤'],
-      ['隐私保护', 'R18 封面支持模糊、占位图或直接显示三种策略'],
-      ['批量管理', '单事务批量收藏、改状态与安全移出确认'],
-    ],
+    alt: 'KisakiGals 游戏库界面',
+    caption: '2:3 封面网格与紧凑列表切换，多维筛选与 R18 隐私遮罩',
   },
   detail: {
     src: 'assets/screens/detail_top.png',
-    alt: 'KisakiGals 游戏详情页，展示封面、评分、游玩时长、LE 转区与取消游戏置顶入口',
-    title: '详情账本与游戏窗控',
-    desc: '集中呈现总时长、30 天游玩趋势、多平台评分与 PlayPath 截屏笔记；右上角三点菜单按单作独立控制 LE 转区与取消游戏置顶。',
-    points: [
-      ['取消游戏置顶', '安全移除全屏游戏 WS_EX_TOPMOST，支持持续守护'],
-      ['游玩路径', '游戏内按 F12 截屏留念，按时间线记录分支心得'],
-      ['存档快照', '一键备份与恢复存档，恢复前自动创建保护快照'],
-    ],
-  },
-  home: {
-    src: 'assets/screens/home.png',
-    alt: 'KisakiGals 主页界面，展示最近游玩、统计概览与待玩清单',
-    title: '专注当下的桌面主页',
-    desc: '打开即见最近游玩、本周与本月时长统计及待玩清单，无干扰信息流，点击卡片立刻继续上次进度。',
-    points: [
-      ['Spotlight 聚光灯', '高亮展示正在运行或最近游玩的作品'],
-      ['实时计时联动', '最小化至托盘后照常精确记录游戏时长'],
-      ['轻量聚合', '基于本地覆盖索引瞬间完成主页统计汇总'],
-    ],
+    alt: 'KisakiGals 作品详情界面',
+    caption: '游玩记录、截屏时间线笔记、LE 转区与取消游戏置顶开关',
   },
   stats: {
     src: 'assets/screens/stats_info.png',
-    alt: 'KisakiGals 游玩统计页，展示时长分布图、星期热力与偏好标签词云',
-    title: '看得见的游玩足迹',
-    desc: '按周、月与全部时段汇总游玩小时分布、星期节奏、个人评分墙与偏好标签词云，点击词云标签直接回库筛选同类作品。',
-    points: [
-      ['多周期切换', '本周、本月与全时段统计即时刷新'],
-      ['高分词墙', '按 0.1 分精细记录个人评价与短评'],
-      ['标签词云', '根据实际投入时长动态呈现个人口味倾向'],
-    ],
+    alt: 'KisakiGals 游玩统计界面',
+    caption: '按周、月与全时段汇总游玩趋势、评分墙与标签词云',
   },
   ai: {
     src: 'assets/screens/ai_page.png',
-    alt: 'KisakiGals AI 助手页，展示基于真实游玩数据的总结与作品推荐',
-    title: '基于真实记录的 AI 助手',
-    desc: '可选接入 DeepSeek、OpenAI、通义、智谱或本地 Ollama，结合真实游玩时长与评分生成游玩总结和个性化推荐，切换页面后台继续生成。',
-    points: [
-      ['自带接口', '零强制绑定，支持本地大模型离线运行'],
-      ['一键入库', '推荐卡片支持直达全景百科或直接刮削入库'],
-      ['跨页保活', '生成过程中切页不会中断任务，完成后顶部通知提醒'],
-    ],
+    alt: 'KisakiGals AI 助手界面',
+    caption: '基于真实游玩数据生成总结与推荐，支持本地或云端模型',
   },
   add: {
     src: 'assets/screens/add_game.png',
-    alt: 'KisakiGals 多源入库页，支持拖拽游戏目录或关键词并发检索九大元数据源',
-    title: '拖拽即识别的多源入库',
-    desc: '把游戏文件夹、快捷方式或可执行程序直接拖入窗口，自动清洗名称并并发搜刮九大站点，合并最全封面、发售日与中文标签。',
-    points: [
-      ['自动探 exe', '识别汉化补丁与主程序，免去手工逐级翻找'],
-      ['去重保护', '入库前按标题与忽略大小写的路径双重防重'],
-      ['别名召回', '支持中文简称、日文原名与罗马音跨源匹配'],
-    ],
+    alt: 'KisakiGals 多源入库界面',
+    caption: '拖入目录或关键词搜索，并发整合九大站点元数据',
+  },
+  settings: {
+    src: 'assets/screens/settings_system.png',
+    alt: 'KisakiGals 设置中心界面',
+    caption: '外观材质、低配流畅模式、自动备份与插件市场一站配置',
   },
 };
 
@@ -122,81 +86,65 @@ let releaseData = {
 };
 
 let currentMirror = resolveInitialMirror();
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function resolveInitialMirror() {
   try {
     const saved = localStorage.getItem(MIRROR_STORAGE_KEY);
     if (saved && Object.hasOwn(MIRRORS, saved)) return saved;
   } catch {}
-  const lang = (navigator.language || 'zh-CN').toLowerCase();
-  return lang.startsWith('zh') ? 'gh-proxy' : 'direct';
+  return (navigator.language || 'zh-CN').toLowerCase().startsWith('zh') ? 'gh-proxy' : 'direct';
 }
 
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return 'Windows x64';
-  const mb = bytes / (1024 * 1024);
-  return `${mb.toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function resolveDownloadUrl(rawUrl) {
   if (!rawUrl) return `https://github.com/${REPO}/releases`;
   if (releaseData.customMirrorBase && currentMirror !== 'direct') {
     const base = releaseData.customMirrorBase.replace(/\/+$/, '');
-    const file = rawUrl.split('/').pop();
-    return `${base}/${file}`;
+    return `${base}/${rawUrl.split('/').pop()}`;
   }
-  const route = MIRRORS[currentMirror] || MIRRORS.direct;
-  return route.buildUrl(rawUrl);
+  return (MIRRORS[currentMirror] || MIRRORS.direct).buildUrl(rawUrl);
 }
 
 function renderRelease() {
   const tag = releaseData.tag || `v${releaseData.version}`;
-  const setup = releaseData.assets.setup;
-  const portable = releaseData.assets.portable;
+  const { setup, portable } = releaseData.assets;
 
   const setText = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
 
+  setText('hero-version', tag);
   setText('hero-download-label', `下载 ${tag} 安装包`);
-  setText('hero-version', `版本 ${tag}`);
-  setText('changelog-version', tag);
-  if (releaseData.date) setText('changelog-date', releaseData.date);
-
   setText('setup-filename', setup.name);
   setText('setup-size', formatBytes(setup.size));
-  setText(
-    'setup-sha256',
-    setup.sha256 ? `SHA-256 ${setup.sha256}` : 'SHA-256 发布后自动同步',
-  );
-
+  setText('setup-sha256', setup.sha256 ? setup.sha256 : 'SHA-256 同步中');
   setText('portable-filename', portable.name);
   setText('portable-size', formatBytes(portable.size));
-  setText(
-    'portable-sha256',
-    portable.sha256 ? `SHA-256 ${portable.sha256}` : 'SHA-256 发布后自动同步',
-  );
+  setText('portable-sha256', portable.sha256 ? portable.sha256 : 'SHA-256 同步中');
 
   const setupHref = resolveDownloadUrl(setup.url);
   const portableHref = resolveDownloadUrl(portable.url);
 
-  const heroBtn = document.getElementById('hero-download-btn');
-  const setupBtn = document.getElementById('setup-download-link');
-  const setupDirect = document.getElementById('setup-direct-link');
-  const portableBtn = document.getElementById('portable-download-link');
-  const portableDirect = document.getElementById('portable-direct-link');
-  const allLink = document.getElementById('all-releases-link');
+  const bindHref = (id, href) => {
+    const el = document.getElementById(id);
+    if (el) el.href = href;
+  };
 
-  if (heroBtn) heroBtn.href = setupHref;
-  if (setupBtn) setupBtn.href = setupHref;
-  if (setupDirect) setupDirect.href = setup.url;
-  if (portableBtn) portableBtn.href = portableHref;
-  if (portableDirect) portableDirect.href = portable.url;
-  if (allLink) allLink.href = releaseData.releasePage || `https://github.com/${REPO}/releases`;
+  bindHref('hero-download-btn', setupHref);
+  bindHref('setup-download-link', setupHref);
+  bindHref('setup-direct-link', setup.url);
+  bindHref('portable-download-link', portableHref);
+  bindHref('portable-direct-link', portable.url);
+  bindHref('all-releases-link', releaseData.releasePage || `https://github.com/${REPO}/releases`);
 
   const routeName = (MIRRORS[currentMirror] || MIRRORS.direct).label;
-  setText('release-sync-note', `当前 ${tag}，线路：${routeName}`);
+  setText('release-sync-note', `${tag} · 当前线路：${routeName} · 内置运行库与思源黑体`);
 
   document.querySelectorAll('#mirror-picker .mirror-btn').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.mirror === currentMirror));
@@ -208,7 +156,7 @@ async function loadBundledRelease() {
     const res = await fetch('release.json', { cache: 'no-cache' });
     if (res.ok) {
       const json = await res.json();
-      if (json && json.assets && json.assets.setup && json.assets.portable) {
+      if (json?.assets?.setup && json?.assets?.portable) {
         releaseData = json;
         renderRelease();
       }
@@ -226,7 +174,7 @@ async function refreshFromGitHubRelease() {
     });
     if (!res.ok) return;
     const rel = await res.json();
-    if (!rel || !Array.isArray(rel.assets)) return;
+    if (!Array.isArray(rel?.assets)) return;
 
     const setupAsset = rel.assets.find((a) => /setup\.exe$/i.test(a.name));
     const portableAsset = rel.assets.find((a) => /portable\.zip$/i.test(a.name));
@@ -234,7 +182,7 @@ async function refreshFromGitHubRelease() {
 
     const tag = rel.tag_name || releaseData.tag;
     const version = tag.replace(/^v/i, '');
-    const isSameVersion = version === releaseData.version;
+    const same = version === releaseData.version;
 
     releaseData = {
       ...releaseData,
@@ -247,7 +195,7 @@ async function refreshFromGitHubRelease() {
           ? {
               name: setupAsset.name,
               size: setupAsset.size || releaseData.assets.setup.size,
-              sha256: isSameVersion ? releaseData.assets.setup.sha256 : '',
+              sha256: same ? releaseData.assets.setup.sha256 : '',
               url: setupAsset.browser_download_url,
             }
           : releaseData.assets.setup,
@@ -255,7 +203,7 @@ async function refreshFromGitHubRelease() {
           ? {
               name: portableAsset.name,
               size: portableAsset.size || releaseData.assets.portable.size,
-              sha256: isSameVersion ? releaseData.assets.portable.sha256 : '',
+              sha256: same ? releaseData.assets.portable.sha256 : '',
               url: portableAsset.browser_download_url,
             }
           : releaseData.assets.portable,
@@ -263,7 +211,6 @@ async function refreshFromGitHubRelease() {
     };
     renderRelease();
   } catch {
-    // 离线或限流时静默使用 release.json 静态清单
   } finally {
     clearTimeout(timer);
   }
@@ -294,44 +241,33 @@ async function runMirrorProbe() {
   if (!btn) return;
   btn.disabled = true;
   btn.textContent = '测速中…';
-  if (note) note.textContent = '正在并行检测各加速线路延迟…';
 
   document.querySelectorAll('[data-latency]').forEach((el) => {
     el.textContent = '';
     el.classList.remove('is-slow');
   });
 
-  const keys = Object.keys(MIRRORS);
-  const results = await Promise.all(keys.map(probeMirror));
+  const results = await Promise.all(Object.keys(MIRRORS).map(probeMirror));
   let best = null;
 
   for (const r of results) {
     const badge = document.querySelector(`[data-latency="${r.key}"]`);
     if (badge) {
-      if (r.ok) {
-        badge.textContent = `${r.ms}ms`;
-        if (r.ms > 900) badge.classList.add('is-slow');
-      } else {
-        badge.textContent = '超时';
-        badge.classList.add('is-slow');
-      }
+      badge.textContent = r.ok ? `${r.ms}ms` : '超时';
+      if (!r.ok || r.ms > 900) badge.classList.add('is-slow');
     }
-    if (r.ok && (!best || r.ms < best.ms)) {
-      best = r;
-    }
+    if (r.ok && (!best || r.ms < best.ms)) best = r;
   }
 
   if (best) {
     setMirror(best.key);
-    if (note) {
-      note.textContent = `已自动切换最快线路：${MIRRORS[best.key].label} (${best.ms}ms)`;
-    }
+    if (note) note.textContent = `已切至最快线路：${MIRRORS[best.key].label} (${best.ms}ms)`;
   } else if (note) {
-    note.textContent = '当前网络环境受限，可手动尝试其他线路或 GitHub 直连';
+    note.textContent = '测速受限，可手动切换其他线路';
   }
 
   btn.disabled = false;
-  btn.textContent = '测速优选线路';
+  btn.textContent = '测速优选';
 }
 
 function setMirror(key) {
@@ -344,81 +280,157 @@ function setMirror(key) {
 }
 
 function initMirrorControls() {
-  document.getElementById('mirror-picker')?.addEventListener('click', (event) => {
-    const btn = event.target.closest('.mirror-btn');
-    if (!btn || !btn.dataset.mirror) return;
-    setMirror(btn.dataset.mirror);
+  document.getElementById('mirror-picker')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.mirror-btn');
+    if (btn?.dataset.mirror) setMirror(btn.dataset.mirror);
   });
-
   document.getElementById('probe-mirrors-btn')?.addEventListener('click', runMirrorProbe);
 }
 
 function initCopyButtons() {
   document.querySelectorAll('.copy-btn').forEach((btn) => {
-    let resetTimer = null;
+    let timer = null;
     btn.addEventListener('click', async () => {
-      const targetId = btn.dataset.copyTarget;
-      const assetKey = targetId === 'setup-sha256' ? 'setup' : 'portable';
-      const sha = releaseData.assets[assetKey]?.sha256;
+      const key = btn.dataset.copyTarget === 'setup-sha256' ? 'setup' : 'portable';
+      const sha = releaseData.assets[key]?.sha256;
       if (!sha) return;
-
       try {
         await navigator.clipboard.writeText(sha);
         btn.dataset.copied = 'true';
         btn.textContent = '已复制';
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(() => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
           delete btn.dataset.copied;
-          btn.textContent = '复制校验码';
-        }, 2500);
+          btn.textContent = '复制 SHA-256';
+        }, 2200);
       } catch {}
     });
   });
 }
 
+/* ---------- 3D Perspective Tilt + Specular Highlight on Hero ---------- */
+function initHeroTilt() {
+  const stage = document.getElementById('hero-stage');
+  if (!stage || reducedMotion()) return;
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+
+  let raf = 0;
+  let rx = 0;
+  let ry = 0;
+  let gx = 50;
+  let gy = 50;
+
+  const paint = () => {
+    raf = 0;
+    stage.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    stage.style.setProperty('--gx', `${gx.toFixed(1)}%`);
+    stage.style.setProperty('--gy', `${gy.toFixed(1)}%`);
+  };
+
+  stage.addEventListener('pointerenter', () => stage.classList.add('is-tilting'));
+  stage.addEventListener('pointermove', (e) => {
+    const rect = stage.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    ry = (px - 0.5) * 7.5;
+    rx = (0.5 - py) * 5.5;
+    gx = px * 100;
+    gy = py * 100;
+    if (!raf) raf = requestAnimationFrame(paint);
+  });
+  stage.addEventListener('pointerleave', () => {
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    stage.classList.remove('is-tilting');
+    stage.style.transform = '';
+  });
+}
+
+/* ---------- Cursor-Tracking Spotlight Border on Bento & Download Cards ---------- */
+function initSpotlightCards() {
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const cards = document.querySelectorAll('.spot-card');
+  cards.forEach((card) => {
+    card.addEventListener('pointermove', (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+      card.style.setProperty('--my', `${e.clientY - r.top}px`);
+    });
+    card.addEventListener('pointerleave', () => {
+      card.style.setProperty('--mx', '-999px');
+      card.style.setProperty('--my', '-999px');
+    });
+  });
+}
+
+/* ---------- Sliding Pill Tabs + Smooth Screenshot Crossfade ---------- */
 function initScreenTabs() {
+  const container = document.getElementById('screen-tabs');
+  const thumb = document.getElementById('screen-pill-thumb');
   const tabs = Array.from(document.querySelectorAll('.screen-tab'));
+  const media = document.getElementById('showcase-media');
   const img = document.getElementById('showcase-img');
-  const title = document.getElementById('showcase-title');
-  const desc = document.getElementById('showcase-desc');
-  const points = document.getElementById('showcase-points');
+  const caption = document.getElementById('showcase-caption');
   const panel = document.getElementById('screen-panel');
-  if (!tabs.length || !img || !title || !desc || !points || !panel) return;
+  if (!container || !thumb || !tabs.length || !media || !img || !caption || !panel) return;
+
+  const moveThumb = (tab) => {
+    thumb.style.setProperty('--pill-x', `${tab.offsetLeft}px`);
+    thumb.style.setProperty('--pill-w', `${tab.offsetWidth}px`);
+    thumb.style.setProperty('--pill-o', '1');
+  };
+
+  let switchToken = 0;
 
   function selectTab(tab, focus = false) {
-    const key = tab.dataset.screen;
-    const item = SCREENS[key];
+    const item = SCREENS[tab.dataset.screen];
     if (!item) return;
 
     for (const t of tabs) {
-      const selected = t === tab;
-      t.setAttribute('aria-selected', String(selected));
-      t.tabIndex = selected ? 0 : -1;
+      const active = t === tab;
+      t.setAttribute('aria-selected', String(active));
+      t.tabIndex = active ? 0 : -1;
+    }
+    moveThumb(tab);
+    panel.setAttribute('aria-labelledby', tab.id);
+    if (focus) tab.focus();
+
+    if (img.getAttribute('src') === item.src) return;
+
+    const token = ++switchToken;
+    if (reducedMotion()) {
+      img.src = item.src;
+      img.alt = item.alt;
+      caption.textContent = item.caption;
+      return;
     }
 
-    img.src = item.src;
-    img.alt = item.alt;
-    title.textContent = item.title;
-    desc.textContent = item.desc;
-    panel.setAttribute('aria-labelledby', tab.id);
-
-    points.replaceChildren(
-      ...item.points.map(([head, body]) => {
-        const li = document.createElement('li');
-        const strong = document.createElement('strong');
-        strong.textContent = head;
-        const span = document.createElement('span');
-        span.textContent = body;
-        li.append(strong, span);
-        return li;
-      }),
-    );
-
-    if (focus) tab.focus();
+    media.classList.add('is-switching');
+    const pre = new Image();
+    pre.src = item.src;
+    const apply = () => {
+      if (token !== switchToken) return;
+      img.src = item.src;
+      img.alt = item.alt;
+      caption.textContent = item.caption;
+      requestAnimationFrame(() => media.classList.remove('is-switching'));
+    };
+    setTimeout(() => {
+      if (pre.complete) apply();
+      else {
+        pre.onload = apply;
+        pre.onerror = apply;
+      }
+    }, 110);
   }
 
   tabs.forEach((tab, idx) => {
-    tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+    const selected = tab.getAttribute('aria-selected') === 'true';
+    tab.tabIndex = selected ? 0 : -1;
+    if (selected) requestAnimationFrame(() => moveThumb(tab));
+
     tab.addEventListener('click', () => selectTab(tab));
     tab.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight') {
@@ -436,9 +448,14 @@ function initScreenTabs() {
       }
     });
   });
+
+  window.addEventListener('resize', () => {
+    const active = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    if (active) moveThumb(active);
+  });
 }
 
-/* Two-state dark mode toggle following Modern Web Guidance (<meta name="color-scheme"> + OS revert) */
+/* ---------- Theme Toggle with View Transitions Circular Spread ---------- */
 function initThemeToggle() {
   const meta = document.querySelector('meta[name="color-scheme"]');
   const btn = document.getElementById('theme-toggle');
@@ -447,25 +464,54 @@ function initThemeToggle() {
   const systemScheme = () =>
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 
-  const currentRenderedScheme = () => {
-    if (meta.content === 'dark' || meta.content === 'light') return meta.content;
-    return systemScheme();
+  const renderedScheme = () =>
+    meta.content === 'dark' || meta.content === 'light' ? meta.content : systemScheme();
+
+  const commitScheme = (target) => {
+    if (target === systemScheme()) {
+      meta.content = 'light dark';
+      try { localStorage.removeItem('color-scheme'); } catch {}
+    } else {
+      meta.content = target;
+      try { localStorage.setItem('color-scheme', target); } catch {}
+    }
   };
 
   btn.addEventListener('click', () => {
-    const target = currentRenderedScheme() === 'dark' ? 'light' : 'dark';
-    const sys = systemScheme();
-    if (target === sys) {
-      meta.content = 'light dark';
-      try {
-        localStorage.removeItem('color-scheme');
-      } catch {}
-    } else {
-      meta.content = target;
-      try {
-        localStorage.setItem('color-scheme', target);
-      } catch {}
+    const target = renderedScheme() === 'dark' ? 'light' : 'dark';
+    if (!document.startViewTransition || reducedMotion()) {
+      commitScheme(target);
+      return;
     }
+
+    const r = btn.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const maxRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    document.documentElement.classList.add('theme-transitioning');
+    const transition = document.startViewTransition(() => commitScheme(target));
+    transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${maxRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 480,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      );
+    }).catch(() => {});
+    transition.finished.finally(() => {
+      document.documentElement.classList.remove('theme-transitioning');
+    });
   });
 
   window.addEventListener('storage', (e) => {
@@ -475,13 +521,26 @@ function initThemeToggle() {
   });
 }
 
+/* ---------- Scroll Progress Fallback (when CSS scroll() not supported) ---------- */
+function initScrollProgressFallback() {
+  const bar = document.getElementById('scroll-progress');
+  if (!bar || reducedMotion()) return;
+  if (CSS.supports && CSS.supports('animation-timeline', 'scroll()')) return;
+
+  const update = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    bar.style.transform = `scaleX(${p})`;
+  };
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+}
+
+/* ---------- Progressive Scroll Reveal ---------- */
 function initReveals() {
   const els = document.querySelectorAll('.reveal');
   if (!els.length) return;
-  if (
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-    !('IntersectionObserver' in window)
-  ) {
+  if (reducedMotion() || !('IntersectionObserver' in window)) {
     els.forEach((el) => el.classList.add('is-visible'));
     return;
   }
@@ -504,7 +563,10 @@ function initReveals() {
 renderRelease();
 initMirrorControls();
 initCopyButtons();
+initHeroTilt();
+initSpotlightCards();
 initScreenTabs();
 initThemeToggle();
+initScrollProgressFallback();
 initReveals();
 loadBundledRelease().then(refreshFromGitHubRelease);

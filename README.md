@@ -1,59 +1,124 @@
 <div align="center">
 
-# 🌸 KisakiGals
+<img src="docs/banner.jpg" alt="KisakiGals Banner" width="100%" />
 
-**Galgame 收藏、游玩时长与作品探索管理器** · Flutter Windows 桌面应用 · Fluent 2 (Windows 11) · 插件可扩展架构
+<br />
 
-> 「无论何时，都想与她们再次相见。」
+<h3>面向 Windows 的现代化本地 Galgame 收藏、计时与百科管理器</h3>
 
-**当前版本：1.2.1** ｜ 作者：MusaLunar ｜ [产品发布页（国内高速下载）](https://musalunar.github.io/KisakiGals/) ｜ [GitHub 仓库](https://github.com/MusaLunar/KisakiGals)
+<p><em>「无论何时，都想与她们再次相见。」</em></p>
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+<p>
+  <a href="https://musalunar.github.io/KisakiGals/">
+    <img src="https://img.shields.io/badge/官方发布页-国内高速下载-0f6cbd?style=flat-square&logo=googlechrome&logoColor=white" alt="官方发布页" />
+  </a>
+  <a href="https://github.com/MusaLunar/KisakiGals/releases/latest">
+    <img src="https://img.shields.io/github/v/release/MusaLunar/KisakiGals?style=flat-square&color=0f6cbd&label=Release" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/MusaLunar/KisakiGals/releases">
+    <img src="https://img.shields.io/github/downloads/MusaLunar/KisakiGals/total?style=flat-square&color=2e7d32&label=Downloads" alt="Downloads" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-AGPL--3.0-555555?style=flat-square" alt="License" />
+  </a>
+</p>
+
+<p>
+  <a href="https://musalunar.github.io/KisakiGals/">🌐 官方发布页</a> ·
+  <a href="#-核心特性">✨ 核心特性</a> ·
+  <a href="#-界面预览">📸 界面预览</a> ·
+  <a href="#-下载与安装">📦 下载安装</a> ·
+  <a href="#-插件生态">🧩 插件生态</a> ·
+  <a href="#-从源码构建">🛠️ 源码构建</a> ·
+  <a href="#-致谢与许可">💙 致谢</a>
+</p>
 
 </div>
 
 ---
 
-## ✨ 功能
+## ✨ 核心特性
 
-- 🏠 **主页**：Spotlight 聚光灯主推卡、本周/本月/总计 KPI 速览、最近游玩 & 待玩清单水平货架、动态时间线与基于库存标签的实时推荐
-- 📚 **游戏库**：2:3 封面网格 / 紧凑列表切换，状态与收藏快捷筛选胶囊、可折叠 `FilterRail` 多维筛选与批量管理；与标题栏搜索框双向同步，支持拖拽 `.exe`/目录直接入库
-- 🎮 **详情页**：游玩记录账本（总时长 / 本次实时计时 / 平均单次）、30 天游玩趋势、平台评分、标签与简介、`PlayPath` 截图时间线笔记，右上角 **「…」菜单** 支持按作品独立开关 **Locale Emulator 转区启动** 与 **取消游戏置顶**（防全屏游戏强制抢占顶层，设置页可选开启持续守护）
-- 🧭 **探索与百科**：聚合浏览 VNDB / Bangumi 榜单与全网多源关键词搜索，与游戏库共享统一工具栏、筛选栏与网格/列表节奏；点击进入 **7 大工作台全景百科**（百科资料 / 媒体画廊 / 动画 / 音乐 / 漫画 / 轻小说 / 下载，其中「下载」Tab 顶部直接置顶站点发布页检索）
-- 📊 **统计**：信息 / 评分 / 总结三页，含时段分布、星期分布、高分词墙与喜欢标签词云
-- 🤖 **AI 助手**：结合真实游玩数据生成个性化总结与作品推荐（支持 DeepSeek / OpenAI / 阿里云通义 / 智谱 / Ollama / LM Studio 等 OpenAI 兼容接口）
-- ➕ **入库**：侧栏「入库」与游戏库「添加游戏」完全统一，支持拖拽 `.exe`/`.lnk`/文件夹或关键词并发搜刮多平台元信息，自动多源合并
-- 🧩 **插件系统与市场**：支持内置插件市场（含 GitHub 多镜像加速与 SHA-256 校验）及本地 `.zip` 导入安装；官方已发布 [`locale-emulator`](plugins/locale-emulator) 转区启动插件
-- 🖥️ **Fluent 2 原生托盘弹窗**：C++ 原生自绘轻量 `MenuFlyout` 托盘菜单，与应用内右键菜单视觉一致，实时展示游玩会话、最近游玩直启与安全退出
-- ⚡ **净白高阶视觉、灵动弹簧动效与底层性能加速**：极浅白灰画布与纯白卡片（深色同步中性深灰），融合阻尼弹簧胶囊、方向切页与明暗切换圆形扩散，搭配内置 **Source Han Sans CN（思源黑体）**、低配流畅模式与后端 SQLite 覆盖索引 / 并发查询合流缓存，兼顾细腻质感与大规模游戏库流畅响应
-- 🔑 **鲲Gal OAuth & 检查更新**：内置 RFC 7636 PKCE OAuth 2.0 授权登录与 NextMoe 读取同步；设置页支持 GitHub Releases 语义化在线检查更新
-
-**游玩时长** · 秒级进程检测，仅前台计时或挂机计时双模式；标题栏与详情页实时显示本局时长；最小化到托盘也照常计时。
-
-**存档与迁移** · 自动探测常见 Galgame 引擎存档目录，退出游戏后自动原子化备份存档，恢复前自动留保护快照；相对路径记录，便携文件夹拷贝即可跨设备自动重定位。
+| 模块 | 说明 |
+| :--- | :--- |
+| **🏠 主页与游戏库** | 聚光灯主推卡、本周/本月/总计时长概览、待玩清单与动态时间线；游戏库支持 2:3 封面网格与紧凑列表切换、多维筛选栏、批量管理、R18 隐私遮罩，拖入 `.exe` 或目录即可直接入库。 |
+| **🔎 九源元数据与全景百科** | 并行检索 **VNDB、Bangumi、月幕GAL、Hikarinagi、Steam、鲲Gal、TouchGal、DLsite、CnGal**，自动合并封面、评分与离线中文标签；提供 7 大工作台全景百科（资料 / 媒体画廊 / 动画 / 音乐 / 漫画 / 轻小说 / 站点发布页检索）。 |
+| **⏱️ 无感计时与游玩路径** | 秒级进程追踪，支持仅前台计时与运行时计时双模式，最小化至托盘照常记录；游戏内按 `F12` 截屏留念并撰写分支笔记，形成每部作品的专属时间线。 |
+| **🪟 取消游戏置顶与原生托盘** | 在作品详情页「…」菜单中按作品独立开关 **取消游戏置顶**（解决部分全屏游戏强制抢占顶层的问题，可选开启持续守护）；搭配原生 Win11 质感托盘右键弹窗，实时展示会话与最近游玩直启。 |
+| **💾 智能存档探测与原子备份** | 自动探测常见引擎存档目录，退出游戏后自动创建存档快照，恢复前强制留保护备份；采用相对路径与设备标识记录，便携目录整包拷贝即可跨设备自动重定位。 |
+| **📊 统计分析与 AI 助手** | 按周/月/全时段汇总游玩时段、星期分布、个人评分墙与偏好标签词云；支持接入 DeepSeek、OpenAI、通义、智谱及本地 Ollama 等模型，结合真实游玩数据生成总结与推荐。 |
+| **🧩 开放插件市场与 LE 转区** | 内置插件市场支持多镜像加速安装，也支持本地 `.zip` 导入（严格 Manifest v1 与 SHA-256 校验）；官方提供 [`locale-emulator`](plugins/locale-emulator) 插件，可在作品详情菜单按作开关转区启动。 |
+| **🎨 现代桌面质感与流畅体验** | Windows 11 Fluent 2 视觉体系，浅色净白与深色中性炭灰双外观随心切换，内置 **Source Han Sans（思源黑体）** 与低配流畅模式，开箱即用。 |
 
 ---
 
-## 📸 截图
+## 📸 界面预览
 
-| | |
-| --- | --- |
-| ![主页](docs/screens/home.png) | ![游戏库](docs/screens/library.png) |
-| ![详情页](docs/screens/detail_top.png) | ![添加游戏](docs/screens/add_game.png) |
-| ![统计](docs/screens/stats_info.png) | ![AI 助手](docs/screens/ai_page.png) |
-| ![设置](docs/screens/settings_system.png) | ![编辑信息](docs/screens/edit_sheet.png) |
+<div align="center">
+  <img src="docs/screens/home.png" alt="主页总览" width="100%" />
+  <br />
+  <sub>主页总览 · Spotlight 主推卡、KPI 统计与最近游玩货架</sub>
+</div>
+
+<br />
+
+| 游戏库 | 作品详情与游玩路径 |
+| :---: | :---: |
+| ![游戏库](docs/screens/library.png) | ![作品详情](docs/screens/detail_top.png) |
+
+<details>
+<summary><b>展开查看全部界面截图（多源入库 / 游玩统计 / AI 助手 / 设置中心 / 编辑信息）</b></summary>
+
+<br />
+
+| 多源入库 | 游玩统计 |
+| :---: | :---: |
+| ![多源入库](docs/screens/add_game.png) | ![游玩统计](docs/screens/stats_info.png) |
+
+| AI 助手 | 设置中心 |
+| :---: | :---: |
+| ![AI 助手](docs/screens/ai_page.png) | ![设置中心](docs/screens/settings_system.png) |
+
+| 编辑游戏信息 |
+| :---: |
+| ![编辑信息](docs/screens/edit_sheet.png) |
+
+</details>
 
 ---
 
-## 🚀 下载与运行
+## 📦 下载与安装
 
-推荐前往 [**KisakiGals 官方产品发布页（内置国内多镜像测速加速）**](https://musalunar.github.io/KisakiGals/) 或 [GitHub Releases](https://github.com/MusaLunar/KisakiGals/releases) 下载：
-- **安装包 (`KisakiGals-1.2.1-setup.exe`)**：标准 Windows 64 位安装向导，内置简体中文界面与可选桌面快捷方式（安装与卸载均不触碰用户数据）。
-- **便携版 (`KisakiGals-1.2.1-portable.zip`)**：解压后直接运行 `kisakigals.exe`。数据（数据库、封面、存档备份、插件）均保存在同目录的 `data/` 文件夹，整目录拷贝即可迁移。
+> **国内用户推荐优先使用 [KisakiGals 官方产品发布页](https://musalunar.github.io/KisakiGals/)**，内置多条国内加速镜像与一键测速优选，也可直接前往 [GitHub Releases](https://github.com/MusaLunar/KisakiGals/releases) 下载。
 
-> 需要 **Windows 10 1809 或更高版本**（Windows 11 可体验 Mica / Acrylic 窗口材质）。
+| 版本形态 | 文件名 | 特点与适用场景 |
+| :--- | :--- | :--- |
+| **Windows 安装版** | `KisakiGals-1.2.1-setup.exe` | 标准 64 位简体中文安装向导，自动配置开始菜单与快捷方式；覆盖升级与卸载均不触碰用户数据。 |
+| **Windows 便携版** | `KisakiGals-1.2.1-portable.zip` | 绿色免安装，解压后运行 `kisakigals.exe`；数据库、封面、存档与插件均存放在同级 `data/` 目录，整包拷贝即可迁移。 |
 
-从源码构建（Flutter 3.x + Visual Studio 2022 C++ 桌面工作负载，打包安装包需 Inno Setup 6）：
+- **运行环境**：Windows 10 (1809) 及以上 64 位系统（Windows 11 可体验 Mica / Acrylic 窗口材质）；随包已内置 MSVC 运行库与思源黑体。
+- **使用小贴士**：
+  - **搜索与筛选**：按 `Ctrl+F` / `Ctrl+K` 快速聚焦标题栏搜索框，在游戏库页直接实时过滤本地库。
+  - **LE 转区启动**：在 **设置 → 插件与关于 → 浏览插件市场** 安装 **Locale Emulator 转区启动** 并配置本机 [`LEProc.exe`](https://github.com/xupefei/Locale-Emulator) 路径，随后在作品详情页右上角「…」菜单按作开关。
+  - **取消游戏置顶**：在作品详情页右上角「…」菜单打开 **取消游戏置顶** 即可解除全屏强制置顶；可在 **设置 → 游戏与启动** 开启持续守护。
+  - **版本更新记录**：完整变更内容请查看 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+## 🧩 插件生态
+
+KisakiGals 支持通过内置插件市场在线安装或导入本地 `.zip` 插件包，欢迎社区开发者共同扩展玩法：
+
+- **零基础 AI 辅助开发（人类阅读）**：[Vibe Coding 插件实战指南](docs/VIBE_CODING_PLUGIN_GUIDE.md)
+- **插件协议与市场发布规范（AI / 开发者查阅）**：[插件开发技术规范](docs/PLUGIN_DEVELOPMENT.md)
+- **官方插件仓库目录**：[`plugins/`](plugins/index.json)（已收录 [`locale-emulator`](plugins/locale-emulator) 转区插件）
+
+---
+
+## 🛠️ 从源码构建
+
+需要 **Flutter 3.x**、**Visual Studio 2022（C++ 桌面开发工作负载）**；如需打包安装向导另需 **Inno Setup 6**。
 
 ```powershell
 flutter pub get
@@ -61,47 +126,33 @@ flutter build windows --release
 powershell -File tool/package.ps1 -Version 1.2.1
 ```
 
----
-
-## ⚙️ 使用提示与插件开发
-
-- **搜索与筛选**：在「游戏库」页面按 `Ctrl+F` 或 `Ctrl+K` 聚焦标题栏搜索框即可直接过滤本地游戏库；也可随时点击联想条目直达详情页。
-- **添加游戏**：拖拽 `.exe` / `.lnk` / 游戏目录到游戏库或点击「添加游戏」，都会统一跳转至「入库」工作区并自动识别搜刮。
-- **转区启动（Locale Emulator 插件）**：前往 **设置 → 插件与关于 → 浏览插件市场** 安装 **Locale Emulator 转区启动**（或导入 `.zip`），填入本机 [`LEProc.exe`](https://github.com/xupefei/Locale-Emulator) 路径；随后即可在任意游戏详情页右上角 **「…」** 菜单内单独开关该作的 LE 转区启动。
-- **取消游戏置顶**：部分全屏或无边框 Galgame 会默认强行置顶窗口；在作品详情页右上角 **「…」** 菜单中打开 **「取消游戏置顶」**（位于 `LE 转区启动` 正下方）即可在启动后安全移除 `WS_EX_TOPMOST`，并可在 **设置 → 游戏与启动** 中开启 **「取消置顶持续守护」** 防止游戏切屏后重新抢占置顶。
-- **存档备份**：详情页「…」→ 存档备份，支持智能识别存档目录、自动轮转与恢复前快照。
-- **AI 助手**：前往 **设置 → AI 服务** 选择预设服务商并填入 API Key / 模型后即可使用。
-- **自己用 AI 开发插件**：人类开发者请阅读 [**Vibe Coding 插件实战指南 (`docs/VIBE_CODING_PLUGIN_GUIDE.md`)**](docs/VIBE_CODING_PLUGIN_GUIDE.md)；AI 编程助手技术规范请见 [**`docs/PLUGIN_DEVELOPMENT.md`**](docs/PLUGIN_DEVELOPMENT.md)。
+工程目录结构与分层说明见 [DIRECTORY.md](DIRECTORY.md)。
 
 ---
 
-## 🧩 灵感与致谢
+## 💙 致谢与许可
 
-参考了以下开源项目，特此致谢：
+### 开源参考
 
-| 项目 | 参考内容 |
-| --- | --- |
-| [Campfire](https://github.com/Nagikun0/Campfire) | 阻尼弹簧、卡片微过冲落位、方向切页与明暗圆形扩散动效参考 |
-| [Hallmark](https://github.com/Nutlope/hallmark) | 反模板化界面排版与官方产品发布页设计纪律 |
-| [Locale Emulator](https://github.com/xupefei/Locale-Emulator) | Windows 非 Unicode 日文游戏转区启动工具（现以插件形式联动 `LEProc.exe`） |
-| [The-Order](https://github.com/Ph-Rank/The-Order) | 多源全景游戏探索百科架构、跨媒体关联（动画/音乐/漫画/轻小说）、发行版本与制作人员组织模型启发 |
+| 项目 | 启发与参考 |
+| :--- | :--- |
+| [Locale Emulator](https://github.com/xupefei/Locale-Emulator) | Windows 非 Unicode 日文游戏转区启动工具（通过官方插件联动 `LEProc.exe`） |
+| [The-Order](https://github.com/Ph-Rank/The-Order) | 多源全景游戏探索百科、跨媒体关联与制作人员组织架构启发 |
 | [ChronoTide](https://github.com/hardman1314/-Chrono.Tide-) | 多源元数据刮削、VNDB 标签中文化资源、启动与存档管理思路 |
-| [ReinaManager](https://github.com/huoshen80/ReinaManager) | 账号体系与多源元数据整合、存档备份策略、界面风格启发 |
-| [SearchGal](https://github.com/Moe-Sakura/SearchGal) | 资源搜索的多站点聚合思路与结果呈现 |
+| [ReinaManager](https://github.com/huoshen80/ReinaManager) | 账号体系与多源元数据整合、存档备份策略与界面风格启发 |
+| [SearchGal](https://github.com/Moe-Sakura/SearchGal) | 资源搜索多站点聚合思路与结果呈现 |
 | [LunaBox](https://github.com/Saramanda9988/LunaBox) | 元数据服务实现对照 |
 
-元数据与搜索数据来自以下社区站点，版权归各站点与投稿者所有：Bangumi、VNDB、月幕GAL、Hikarinagi、Steam、KunGal、TouchGal、DLsite、CnGal，以及鲲Galgame、GAL图书馆、量子ACG、真红小站等资源站。
+元数据与搜索数据来自 Bangumi、VNDB、月幕GAL、Hikarinagi、Steam、KunGal、TouchGal、DLsite、CnGal 及各社区站点，版权归原站点与投稿者所有。
 
----
+### 开源协议
 
-## 📜 许可
-
-以 **AGPL-3.0** 发布（见 [LICENSE](LICENSE)）。内置的 VNDB 标签中文化资源来自 ChronoTide 项目（MIT）；内置字体采用 Adobe 开源的 [Source Han Sans（思源黑体）](https://github.com/adobe-fonts/source-han-sans)（SIL Open Font License 1.1）。
-
-本项目与任何商业发行商无关，仅供学习与个人管理使用；请通过 Steam、DLSite 等正规渠道支持开发者。
+- 本项目基于 **[AGPL-3.0](LICENSE)** 开源发布。
+- 内置 VNDB 标签中文词典来源于 ChronoTide（MIT）；内置字体采用 Adobe 开源的 [Source Han Sans（思源黑体）](https://github.com/adobe-fonts/source-han-sans)（SIL OFL 1.1）。
+- 本项目与任何商业发行商无关，仅供学习与个人收藏管理使用，请通过正规渠道支持喜爱的作品与开发者。
 
 ---
 
 <div align="center">
-Made with Flutter & ♥ · KisakiGals v1.2.1
+  <sub>Made with Flutter &amp; ♥ · KisakiGals v1.2.1</sub>
 </div>
