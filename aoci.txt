@@ -1,0 +1,7 @@
+#AOCI-ROOT-MANIFEST: 1
+#Format-Version: cognition-volumes/v1
+#Locale: zh-CN
+#Project: KisakiGals 是基于 Flutter Windows 与 Fluent 2 设计的本地 Galgame 游戏库与百科管理工具，集成本地 SQLite 仓储、Win32 时长与截图追踪、多源元数据刮削与百科探索、存档探测备份、AI 总结推荐及可插拔扩展市场（含 LE 转区插件）。
+#Global-Invariants: SQLite 发行环境采用 DQS=0 的 sqlite3.dll，所有 SQL 字符串字面量必须用单引号；媒体路径（covers/ 与 play_path/）存库统一换算为相对数据目录路径；资源站检索严禁托管直链、解析网盘或在下载卡片放置入库按钮，仅提供发布页外链；aiStateProvider 与 discoverFeedProvider 不得设为 autoDispose；插件安装强制校验 Manifest v1、权限白名单、SHA-256、32MB/512 文件上限与防 Zip Slip 隔离；.kgbak 与存档备份须先写 .creating 临时产物再原子改名，autoOnly 裁剪绝不删除手动备份；Windows Release 随包安装 MSVC 运行库并内置 SourceHanSansCN 字体。
+#Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
+#Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled
