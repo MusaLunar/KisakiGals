@@ -5,10 +5,10 @@
 .gitignore[FV3T]: F:声明Git忽略规则以排除构建产物、依赖缓存、备份与本地打包目录 | R:- | A:/dist/,build/,backups/,tool/ | S:根目录使用/dist/精准忽略应用打包输出，避免误伤plugins/dist/中的官方插件包
 .metadata[FV2T]: F:记录Flutter工程稳定通道版本与Windows平台迁移元数据及非托管文件白名单 | R:code:lib/main.dart | A:project_type,migration | S:由Flutter工具自动维护，禁止手工编辑
 AGENTS.md[SC8S]: F:定义AOCI仓库认知闭环、Overview读取认证及任务收尾维护的会话规范 | R:code:.gitattributes | A:aoci_rules,aoci_overview,aoci_maintain,aoci_update_entry | S:禁止自行编造索引语义或绕过Guide状态机；上下文压缩须按合同强制重载Overview
-CHANGELOG.md[SV4M]: F:按语义化版本号逆序记录KisakiGals各版本（含 1.2.1）新特性、视觉动效、取消置顶与性能优化说明 | R:code:README.md,code:lib/core/constants.dart | A:1.2.1,1.2.0,1.1.0,1.0.1,1.0.0 | S:打包脚本会将本文件直接打入Release产物，发版时须先更新再打包
+CHANGELOG.md[SV4M]: F:按语义化版本号逆序记录KisakiGals各版本（含 1.2.1）新特性、弹簧动效、取消置顶与性能优化说明 | R:code:README.md,code:lib/core/constants.dart | A:1.2.1,1.2.0,1.1.0,1.0.1,1.0.0 | S:打包脚本会将本文件直接打入Release产物，发版时须先更新再打包
 DIRECTORY.md[SD5S]: F:说明KisakiGals v1.2.1的工程目录拓扑（含 site/ 与 Pages 工作流）、分层职责与Fluent 2开发协作准则 | R:code:lib/core/constants.dart,code:plugins/index.json | A:lib/,plugins/,site/,docs/,tool/ | S:-
 LICENSE[SG3L]: F:声明项目采用GNU Affero General Public License v3(AGPL-3.0)开源许可条款 | R:code:README.md | A:AGPL-3.0 | S:-
-README.md[SB5S]: F:展示KisakiGals v1.2.1介绍、官方产品发布页入口、功能矩阵、下载构建说明与开源致谢信息 | R:code:CHANGELOG.md,code:docs/PLUGIN_DEVELOPMENT.md,code:docs/VIBE_CODING_PLUGIN_GUIDE.md | A:Releases,Vibe Coding,Pages | S:-
+README.md[SB5S]: F:以横幅头图、徽章导航、特性表、实机截图画廊与下载对比表展示 KisakiGals v1.2.1 主页说明、发布页入口、插件生态与致谢 | R:code:CHANGELOG.md,code:DIRECTORY.md,code:docs/PLUGIN_DEVELOPMENT.md,code:docs/VIBE_CODING_PLUGIN_GUIDE.md | A:Releases,Pages,Vibe Coding | S:-
 analysis_options.yaml[FQ5T]: F:配置Dart静态分析规则并继承flutter_lints检查规范 | R:- | A:package:flutter_lints/flutter.yaml | S:分析器显式排除了build/**、windows/**与docs/archive/**
 dart_test.yaml[FQ5T]: F:配置自动化测试运行并发策略为严格串行执行 | R:- | A:concurrency: 1 | S:必须保持concurrency=1；多个测试文件并发加载随包sqlite3.dll会引发原生崩溃或close误用异常
 pubspec.lock[FV5L]: F:锁定 Flutter/Dart 全量传递依赖版本与源码哈希以保证构建可复现 | R:code:pubspec.yaml | A:- | S:由 flutter pub get 自动维护，手改可能导致平台插件符号或版本约束不兼容
@@ -19,7 +19,7 @@ start-aoci-ui.bat[XO4T]: F:一键启动或复用当前仓库本地 AOCI 状态�
 vndb_tags_zh_cn.json[FL4L]: F:预置VNDB英文标签到简体中文译文的离线映射字典（含VNDBTranslatorLib署名信息） | R:code:lib/app_services.dart | A:_attribution | S:-
 
 ===/<repository>/docs/===
-OVERVIEW_AND_DESIGN.md[SD4T]: F:阐述KisakiGals v1.2.0的Fluent 2桌面工作区功能概览、插件特性与视觉性能规范 | R:code:lib/ui/fluent/fluent_theme.dart,code:lib/ui/fluent/fluent_surfaces.dart | A:Fluent 2,Source Han Sans CN | S:-
+OVERVIEW_AND_DESIGN.md[SD4T]: F:阐述KisakiGals v1.2.1的Fluent 2桌面工作区功能概览、插件特性与视觉性能规范 | R:code:lib/ui/fluent/fluent_theme.dart,code:lib/ui/fluent/fluent_surfaces.dart | A:Fluent 2,Source Han Sans CN | S:-
 PLUGIN_DEVELOPMENT.md[SE6M]: F:定义KisakiGals外部插件Manifest v1规范、权限白名单、hooks协议与GitHub市场CI分发标准 | R:code:lib/services/plugin_system.dart,code:plugins/index.json | A:Manifest v1,permissions,hooks,index.json | S:供AI与核心开发者查阅；权限须严格落入6项白名单，zip限<=512文件及<=32MB并拦截Zip Slip
 VIBE_CODING_PLUGIN_GUIDE.md[SE4S]: F:面向人类开发者提供使用AI辅助生成、打包测试及PR上架插件市场的实战操作手册 | R:code:docs/PLUGIN_DEVELOPMENT.md,code:lib/services/plugin_system.dart | A:Vibe Coding,Compress-Archive,PR | S:-
 
@@ -214,11 +214,11 @@ backend.dart[TP6S]: F:用临时 SQLite 合成库测量游戏列表、首页、�
 deploy-pages.yml[OV6T]: F:配置 GitHub Actions 自动同步最新 Release 资产清单并将 site/ 产品发布页部署至 GitHub Pages | R:code:site/scripts/sync-release.mjs,code:site/index.html,code:site/release.json | A:deploy | S:监听 main 推送、Release 发布/编辑与手动触发；向同步脚本注入 GITHUB_TOKEN 与可选 CUSTOM_MIRROR_BASE 变量并写 .nojekyll
 
 ===/<repository>/site/===
-app.js[EU6L]: F:驱动产品发布页国内多镜像路由、并行延迟测速优选、GitHub Release 动态刷新、截图切换、校验码复制与外观切换 | R:code:site/index.html,code:site/release.json | A:MIRRORS,SCREENS,runMirrorProbe,initScreenTabs,initThemeToggle | S:中文环境默认启用 gh-proxy.com 加速；GitHub API 限流或离线时静默回退静态 release.json；主题切换同步 meta[name=color-scheme] 并在匹配系统时清 localStorage
-index.html[EU7L]: F:定义 KisakiGals 官方产品发布页语义结构，含首屏实机截图、国内加速下载工作台、界面切换器、功能清单与原生折叠 FAQ | R:code:site/tokens.css,code:site/styles.css,code:site/app.js,code:site/release.json | A:download,screens,features,changelog,faq | S:内联首屏防闪烁脚本同步 color-scheme 与 .js 标记；内容在无脚本时仍完整可见，遵循 Hallmark 无虚假指标与无手绘窗框纪律
+app.js[EU6L]: F:驱动产品发布页国内多镜像路由测速、Release 同步、首屏 3D 视差与卡片聚光、滑动胶囊切图、圆形扩散主题切换及滚动进度兜底 | R:code:site/index.html,code:site/release.json | A:MIRRORS,SCREENS,runMirrorProbe,initHeroTilt,initSpotlightCards,initThemeToggle | S:中文环境默认启用 gh-proxy.com 加速；GitHub API 限流离线回退静态 release.json；主题切换经 View Transitions 圆形扩散并按系统匹配清理 localStorage
+index.html[EU7M]: F:定义简洁现代的 KisakiGals 产品发布页语义结构，含顶部滚动进度条、双色首屏实机舞台、六页界面切换器、6 格聚光特性与国内加速下载区 | R:code:site/tokens.css,code:site/styles.css,code:site/app.js,code:site/release.json | A:screens,features,download,hero-stage,screen-tabs | S:内联首屏防闪烁脚本同步 color-scheme 与 .js 标记；内容在无脚本时仍完整可见，首屏按明暗外观自动切换浅/深色主页截图
 release.json[FV6T]: F:存储产品发布页静态兜底版本清单，记录 v1.2.1 安装包与便携版的文件名、字节大小、SHA-256 及 GitHub Release 下载地址 | R:code:site/app.js,code:site/scripts/sync-release.mjs | A:version,tag,assets,customMirrorBase | S:可被 CI 同步脚本按最新 Release 覆写，填写 customMirrorBase 时非直连线路优先指向自定义镜像域名
-styles.css[CU6L]: F:定义产品发布页布局栅格、响应式断点、原生 details 折叠动画与渐进显现样式，严格遵守 Hallmark 与减少动画规范 | R:code:site/tokens.css,code:site/index.html | A:hero-grid,mirror-toolbar,download-grid,showcase-stage,faq-list | S:严禁写死色值与字体字面量或使用 transition:all；html/body 采用 overflow-x:clip；显现动效限定在 .js 与 prefers-reduced-motion:no-preference 下生效
-tokens.css[CG6T]: F:集中声明产品发布页全部色彩、排版、间距、阴影与动效 CSS 变量，并通过 light-dark() 与 meta 反射支持明暗双色系 | R:code:site/styles.css | A:color-scheme,bg-canvas,bg-surface,accent | S:首行含 Hallmark 标记与自评；浅色净白 #f8f9fb/#ffffff、深色中性灰 #141619/#1c1f24 且深色阴影恒为 none；全站颜色与字体唯一来源
+styles.css[CU6L]: F:定义产品发布页极简布局、滚动进度条、3D 视差舞台、光标聚光边框、滑动胶囊与 View Transitions 圆形切换样式 | R:code:site/tokens.css,code:site/index.html | A:scroll-progress,hero-stage,screen-pill-thumb,bento-grid,spot-card | S:动效集中于 compositor 属性并严格区分 prefers-reduced-motion；html/body 采用 overflow-x:clip；显现动画限定在 .js 下防无脚本隐藏
+tokens.css[CG6T]: F:集中声明产品发布页明暗双色、极光与聚光灯渐变、排版间距、投影与弹簧曲线 CSS 变量 | R:code:site/styles.css | A:color-scheme,bg-canvas,bg-surface,accent,spot-border | S:通过 light-dark() 与 meta[name=color-scheme] 反射自动同步明暗外观；浅色净白 #f8f9fb/#ffffff、深色中性炭灰 #0e1014/#15181e
 
 ===/<repository>/site/scripts/===
 sync-release.mjs[XO5T]: F:在 GitHub Actions 构建期间拉取最新 Release 资产与 SHA256SUMS.txt 并刷新 site/release.json | R:code:site/release.json,code:.github/workflows/deploy-pages.yml | A:parseSha256Sums | S:尚无对应 Release 或网络失败时保留仓库内预置 release.json 不阻断 Pages 部署；支持 CUSTOM_MIRROR_BASE 注入自定义镜像源
