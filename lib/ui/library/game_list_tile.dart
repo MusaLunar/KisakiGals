@@ -115,10 +115,8 @@ class _FluentGameListTileState extends ConsumerState<FluentGameListTile> {
             cursor: SystemMouseCursors.click,
             onPressed: _handleTap,
             builder: (context, states) {
-              final baseBg =
-                  isDark ? const Color(0xD82C2C2C) : const Color(0xEBFFFFFF);
-              final hoverBg =
-                  isDark ? const Color(0xE8353535) : const Color(0xFFFFFFFF);
+              final baseBg = theme.surfaceCard;
+              final hoverBg = theme.surfaceCardHover;
               final bg = picked
                   ? Color.alphaBlend(
                       accent.withValues(alpha: isDark ? 0.22 : 0.12),
@@ -131,7 +129,7 @@ class _FluentGameListTileState extends ConsumerState<FluentGameListTile> {
               final borderColor = (picked || isRunning)
                   ? accent
                   : (states.isHovered
-                      ? accent.withValues(alpha: 0.7)
+                      ? theme.accentBorder
                       : theme.surfaceStroke);
 
               return FocusBorder(
@@ -227,25 +225,15 @@ class _FluentGameListTileState extends ConsumerState<FluentGameListTile> {
                             const SizedBox(width: 8),
                           ],
                           if (!widget.selectionMode) ...[
-                            Tooltip(
-                              message: game.isFavorite ? '取消收藏' : '收藏',
-                              child: IconButton(
-                                icon: Icon(
-                                  game.isFavorite
-                                      ? FluentIcons.heart_16_filled
-                                      : FluentIcons.heart_16_regular,
-                                  size: 16,
-                                  color: game.isFavorite
-                                      ? theme.favoriteInk
-                                      : null,
-                                ),
-                                onPressed: () => toggleGameFavorite(ref, game),
-                              ),
+                            FluentFavoriteButton(
+                              favorite: game.isFavorite,
+                              chipStyle: false,
+                              onTap: () => toggleGameFavorite(ref, game),
                             ),
                             Tooltip(
                               message: isRunning
-                                  ? '停止会话'
-                                  : (hasExe ? '启动游戏' : '请先在编辑中设置可执行文件'),
+                                  ? '停止计时'
+                                  : (hasExe ? '启动游戏' : '请先设置启动程序'),
                               child: IconButton(
                                 icon: Icon(
                                   isRunning
@@ -303,6 +291,6 @@ class _FluentGameListTileState extends ConsumerState<FluentGameListTile> {
     } else if (parts.isEmpty) {
       parts.add('尚未游玩');
     }
-    return parts.join(' · ');
+    return parts.join('  /  ');
   }
 }

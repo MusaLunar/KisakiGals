@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -11,9 +12,57 @@ import '../core/utils.dart';
 import '../services/device.dart';
 import 'models.dart';
 
-class GameRepository implements GameRepositoryLike {
+part 'library_cache.dart';
+
+class GameRepository implements GameLocationStore {
   final Database db;
   GameRepository(this.db);
+
+  _LibraryCache? _lastRead;
+
+  // total_changes 反映本连接写入，data_version 反映其他连接的提交。
+  // 每次读只检查一次，旧请求即使后完成也只能写回自己的版本。
+  Future<_LibraryCache> _cache() async {
+    final stamp = (await db.rawQuery(
+      'SELECT total_changes() AS writes, data_version FROM pragma_data_version',
+    ))
+        .single;
+    final version = (stamp['writes'] as int, stamp['data_version'] as int);
+    final cache = _lastRead;
+    if (cache != null && cache.version == version) return cache;
+    return _lastRead = _LibraryCache(version, cache?.lastIndex);
+  }
+
+  /// 分块控制 SQLite 绑定参数数量，所有分块在同一事务中提交或回滚。
+  Future<void> _writeSelection(Iterable<int> ids, String sql,
+      [List<Object?> args = const []]) async {
+    final keys = ids.toSet().toList();
+    if (keys.isEmpty) return;
+    await db.transaction((tx) async {
+      for (var start = 0; start < keys.length; start += 500) {
+        final part = keys.sublist(start, (start + 500).clamp(0, keys.length));
+        final placeholders = List.filled(part.length, '?').join(',');
+        await tx.execute('$sql id IN ($placeholders)', [...args, ...part]);
+      }
+    });
+  }
+
+  Future<void> setFavorites(Iterable<int> ids, bool value) {
+    final flag = value ? 1 : 0;
+    return _writeSelection(
+        ids,
+        'UPDATE games SET is_favorite = ?, updated_at = ? WHERE is_favorite != ? AND',
+        [flag, DateTime.now().toIso8601String(), flag]);
+  }
+
+  Future<void> setPlayStatus(Iterable<int> ids, PlayStatus status) =>
+      _writeSelection(
+          ids,
+          'UPDATE games SET play_status = ?, updated_at = ? WHERE',
+          [status.value, DateTime.now().toIso8601String()]);
+
+  Future<void> deleteGames(Iterable<int> ids) =>
+      _writeSelection(ids, 'DELETE FROM games WHERE');
 
   // ---------- games ----------
 
@@ -38,6 +87,40 @@ class GameRepository implements GameRepositoryLike {
   Future<List<Game>> allGames() async {
     final rows = await db.query('games', orderBy: 'id');
     return rows.map(Game.fromRow).toList();
+  }
+
+  @override
+  Future<List<Game>> gamesForRelocation() async {
+    final rows = await db.query('games',
+        columns: [
+          'id',
+          'name',
+          'name_cn',
+          'directory',
+          'exe_path',
+          'dir_name',
+          'rel_path'
+        ],
+        where: "exe_path != ''",
+        orderBy: 'id');
+    return rows.map(Game.fromRow).toList();
+  }
+
+  @override
+  Future<bool> updateLocation(Game game, String previousExe) async {
+    final count = await db.update(
+        'games',
+        {
+          'directory': game.directory,
+          'exe_path': game.exePath,
+          'device_id': game.deviceId,
+          'dir_name': game.dirName,
+          'rel_path': game.relPath,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ? AND exe_path = ?',
+        whereArgs: [game.id, previousExe]);
+    return count > 0;
   }
 
   Future<Game?> getGame(int id) async {
@@ -75,87 +158,15 @@ class GameRepository implements GameRepositoryLike {
     bool? favorite,
     GameSort sort = GameSort.addedDesc,
   }) async {
-    final where = <String>[];
-    final args = <Object?>[];
-
-    if (status != null) {
-      where.add('play_status = ?');
-      args.add(status.value);
-    }
-    if (developer != null && developer.isNotEmpty) {
-      where.add('developer = ?');
-      args.add(developer);
-    }
-    if (favorite != null) {
-      where.add('is_favorite = ?');
-      args.add(favorite ? 1 : 0);
-    }
-    if (tag != null && tag.isNotEmpty) {
-      where.add(
-          'EXISTS(SELECT 1 FROM game_tags t WHERE t.game_id = games.id AND t.tag = ?)');
-      args.add(tag);
-    }
-    if (source != null && source.isNotEmpty) {
-      where.add(
-          'EXISTS(SELECT 1 FROM game_sources s WHERE s.game_id = games.id AND s.source = ?)');
-      args.add(source);
-    }
-
-    const orderBy = {
-      GameSort.addedDesc: 'created_at DESC',
-      GameSort.lastPlayedDesc: 'last_played_at DESC',
-      GameSort.userRatingDesc: 'user_rating DESC',
-      GameSort.playtimeDesc: 'total_seconds DESC',
-      GameSort.nameAsc: 'name_cn COLLATE NOCASE ASC',
-      GameSort.platformRatingDesc: null, // 需要联表，特殊处理
-    };
-    String sql;
-    if (sort == GameSort.platformRatingDesc) {
-      sql = '''
-        SELECT games.*, COALESCE(MAX(gs.rating), 0) AS best_platform_rating
-        FROM games
-        LEFT JOIN game_sources gs ON gs.game_id = games.id
-        ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
-        GROUP BY games.id
-        ORDER BY best_platform_rating DESC
-      ''';
-    } else {
-      sql =
-          'SELECT * FROM games ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} ORDER BY ${orderBy[sort]}';
-    }
-    final rows = await db.rawQuery(sql, args);
-    final games = rows.map(Game.fromRow).toList();
-
-    final trimmedQuery = query?.trim() ?? '';
-    if (trimmedQuery.isEmpty) return games;
-
-    // 预查标签命中集合（支持原串 LIKE 与归一化匹配）
-    final tagRows = await db.rawQuery(
-        'SELECT game_id, tag FROM game_tags WHERE tag LIKE ?',
-        ['%$trimmedQuery%']);
-    final tagHitIds = <int>{
-      for (final r in tagRows)
-        if (r['game_id'] is int) r['game_id'] as int,
-    };
-
-    final qLow = trimmedQuery.toLowerCase();
-    bool matchesGame(Game g) {
-      if (g.id != null && tagHitIds.contains(g.id)) return true;
-      final fields = <String>[
-        g.name,
-        g.nameCn,
-        g.developer,
-        ...g.aliases,
-      ];
-      for (final f in fields) {
-        if (f.isEmpty) continue;
-        if (f.toLowerCase().contains(qLow)) return true;
-        if (bestMatchScore(trimmedQuery, f) > 0) return true;
-      }
-      return false;
-    }
-
-    return games.where(matchesGame).toList();
+    final cache = await _cache();
+    return cache.listGames(db,
+        query: query,
+        status: status,
+        tag: tag,
+        developer: developer,
+        source: source,
+        favorite: favorite,
+        sort: sort);
   }
 
   /// 平台评分最高值（排序/展示用）。
@@ -163,7 +174,8 @@ class GameRepository implements GameRepositoryLike {
     final rows = await db.rawQuery(
         'SELECT game_id, MAX(rating) AS r FROM game_sources GROUP BY game_id');
     return {
-      for (final r in rows) r['game_id'] as int: ((r['r'] ?? 0) as num).toDouble()
+      for (final r in rows)
+        r['game_id'] as int: ((r['r'] ?? 0) as num).toDouble()
     };
   }
 
@@ -171,10 +183,12 @@ class GameRepository implements GameRepositoryLike {
 
   Future<void> setTags(int gameId, List<TagItem> tags) async {
     await db.transaction((tx) async {
-      await tx.delete('game_tags', where: 'game_id = ?', whereArgs: [gameId]);
+      final batch = tx.batch();
+      batch.delete('game_tags', where: 'game_id = ?', whereArgs: [gameId]);
       for (final t in tags) {
-        await tx.insert('game_tags', t.toRow(gameId));
+        batch.insert('game_tags', t.toRow(gameId));
       }
+      await batch.commit(noResult: true);
     });
   }
 
@@ -197,23 +211,77 @@ class GameRepository implements GameRepositoryLike {
         [limit]);
     return rows
         .map((r) => TagItem(
-            name: r['tag'] as String, weight: ((r['w'] ?? 0) as num).toDouble()))
+            name: r['tag'] as String,
+            weight: ((r['w'] ?? 0) as num).toDouble()))
         .toList();
   }
 
   Future<void> upsertSource(int gameId, SourceRecord rec) async {
     rec.gameId = gameId;
-    final count = await db.update('game_sources', rec.toRow(),
-        where: 'game_id = ? AND source = ?', whereArgs: [gameId, rec.source]);
-    if (count == 0) {
-      await db.insert('game_sources', rec.toRow());
-    }
+    final row = rec.toRow();
+    await db.rawInsert('''
+      INSERT INTO game_sources (game_id, source, source_id, rating, vote_count, raw)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(game_id, source) DO UPDATE SET
+        source_id=excluded.source_id, rating=excluded.rating,
+        vote_count=excluded.vote_count, raw=excluded.raw
+    ''', [
+      gameId,
+      rec.source,
+      rec.sourceId,
+      rec.rating,
+      rec.voteCount,
+      row['raw']
+    ]);
   }
 
   Future<List<SourceRecord>> sourcesOf(int gameId) async {
-    final rows = await db.query('game_sources',
-        where: 'game_id = ?', whereArgs: [gameId]);
+    final rows = await db
+        .query('game_sources', where: 'game_id = ?', whereArgs: [gameId]);
     return rows.map(SourceRecord.fromRow).toList();
+  }
+
+  /// 只投影可补抓作品的路径，缺失时才分批取来源 JSON。
+  Stream<({int id, String path, List<SourceRecord> sources})>
+      missingCoverSources() async* {
+    final rows = await db.rawQuery('SELECT id, cover_path FROM games '
+        'WHERE EXISTS (SELECT 1 FROM game_sources WHERE game_id = games.id) ORDER BY id');
+    final paths = {
+      for (final row in rows) row['id'] as int: row['cover_path'] as String
+    };
+    final missing = await MediaPaths.instance.missingCovers(paths);
+    for (var i = 0; i < missing.length; i += 64) {
+      final ids = missing.sublist(i, (i + 64).clamp(0, missing.length));
+      final params = List.filled(ids.length, '?').join(',');
+      final records = await db.query('game_sources',
+          where: 'game_id IN ($params)',
+          whereArgs: ids,
+          orderBy: 'game_id, id');
+      final grouped = <int, List<_Row>>{};
+      for (final row in records) {
+        (grouped[row['game_id'] as int] ??= []).add(row);
+      }
+      for (final entry in grouped.entries) {
+        yield (
+          id: entry.key,
+          path: paths[entry.key]!,
+          sources: entry.value.map(SourceRecord.fromRow).toList()
+        );
+      }
+    }
+  }
+
+  Future<bool> replaceMissingCover(
+      int id, String oldPath, String newPath) async {
+    final changed = await db.update(
+        'games',
+        {
+          'cover_path': MediaPaths.instance.toStored(newPath),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ? AND cover_path = ?',
+        whereArgs: [id, oldPath]);
+    return changed > 0;
   }
 
   /// 删除某平台数据记录。
@@ -226,34 +294,16 @@ class GameRepository implements GameRepositoryLike {
   Future<Game?> findGameByTitle(String title) async {
     final key = normalizeForMatch(title).replaceAll(' ', '');
     if (key.isEmpty) return null;
-    for (final g in await listGames()) {
-      final names = [
-        g.displayName,
-        g.name,
-        ...g.aliases,
-      ].map((n) => normalizeForMatch(n).replaceAll(' ', ''));
-      if (names.contains(key)) return g;
-    }
-    return null;
+    final cache = await _cache();
+    final games = await cache.rows(db);
+    final index = await cache.search(games);
+    final row = games[index.titles[key]];
+    return row == null ? null : Game.fromStored(row);
   }
 
-  /// 平台 id → 本地游戏 索引（云端同步匹配用）。
-  /// key 形如「vndb:v123」「bgm:45678」，VNDB 的「v」前缀已归一。
-  Future<Map<String, Game>> sourceIndex() async {
-    final rows = await db.rawQuery(
-        'SELECT gs.source AS src, gs.source_id AS sid, g.* '
-        'FROM game_sources gs JOIN games g ON g.id = gs.game_id');
-    final map = <String, Game>{};
-    for (final r in rows) {
-      final source = (r['src'] ?? '') as String;
-      var sid = ((r['sid'] ?? '') as String).trim();
-      if (sid.isEmpty) continue;
-      if (source == 'vndb' && sid.startsWith('v')) sid = sid.substring(1);
-      final g = Game.fromRow(r);
-      map['$source:$sid'] ??= g;
-    }
-    return map;
-  }
+  /// 平台 ID → 本地游戏。VNDB 的数字 ID 不包含 v 前缀。
+  Future<Map<String, Game>> sourceIndex() async =>
+      (await _cache()).sourceIndex(db);
 
   /// 库内开发商列表（筛选栏用）。
   Future<List<String>> developers() async {
@@ -266,8 +316,8 @@ class GameRepository implements GameRepositoryLike {
   }
 
   Future<List<String>> usedSources() async {
-    final rows = await db.rawQuery(
-        'SELECT DISTINCT source FROM game_sources ORDER BY source');
+    final rows = await db
+        .rawQuery('SELECT DISTINCT source FROM game_sources ORDER BY source');
     return rows.map((r) => r['source'] as String).toList();
   }
 
@@ -286,7 +336,12 @@ class GameRepository implements GameRepositoryLike {
           'last_played_at = ?, '
           "first_played_at = CASE WHEN first_played_at = '' THEN ? ELSE first_played_at END "
           'WHERE id = ?',
-          [s.seconds, s.end.toIso8601String(), s.start.toIso8601String(), s.gameId]);
+          [
+            s.seconds,
+            s.end.toIso8601String(),
+            s.start.toIso8601String(),
+            s.gameId
+          ]);
     });
   }
 
@@ -304,38 +359,92 @@ class GameRepository implements GameRepositoryLike {
 
   // ---------- 聚合统计 ----------
 
-  Future<AggStats> stats({required StatsPeriod period}) async {
+  /// 首页仅展示三个时间段的总览，无需构造三套图表。
+  Future<({AggStats week, AggStats month, AggStats all})> homeTotals() async {
     final now = DateTime.now();
-    DateTime from;
-    switch (period) {
-      case StatsPeriod.week:
-        from = now.subtract(Duration(days: now.weekday - 1));
-      case StatsPeriod.month:
-        from = DateTime(now.year, now.month, 1);
-      case StatsPeriod.year:
-        from = DateTime(now.year, 1, 1);
-      case StatsPeriod.all:
-        from = DateTime(2000);
+    final week = _fromDate(StatsPeriod.week, now);
+    final month = _fromDate(StatsPeriod.month, now);
+    final days = await _sessionDays(_fromDate(StatsPeriod.all, now));
+    final result = (week: AggStats(), month: AggStats(), all: AggStats());
+    for (final row in days) {
+      final date = row['date'] as String;
+      _addDay(result.all, row);
+      if (date.compareTo(week) >= 0) _addDay(result.week, row);
+      if (date.compareTo(month) >= 0) _addDay(result.month, row);
     }
-    final fromDate = fmtDate(from);
+    return result;
+  }
+
+  /// 使用最近游玩索引，只读首页需要的条目。跳过旧库无法解析的时间。
+  Future<List<Game>> recentForHome({int limit = 10}) async {
+    final result = <Game>[];
+    var offset = 0;
+    while (result.length < limit) {
+      final count = limit - result.length;
+      final rows = await db.query('games',
+          where: "last_played_at != ''",
+          orderBy: 'last_played_at DESC',
+          limit: count,
+          offset: offset);
+      for (final row in rows) {
+        final game = Game.fromRow(row);
+        if (game.lastPlayedAt != null) result.add(game);
+      }
+      if (rows.length < count) break;
+      offset += rows.length;
+    }
+    return result;
+  }
+
+  String _fromDate(StatsPeriod period, DateTime now) =>
+      fmtDate(switch (period) {
+        StatsPeriod.week =>
+          DateTime(now.year, now.month, now.day - now.weekday + 1),
+        StatsPeriod.month => DateTime(now.year, now.month),
+        StatsPeriod.year => DateTime(now.year),
+        StatsPeriod.all => DateTime(2000),
+      });
+
+  Future<List<_Row>> _sessionDays(String fromDate) => db.rawQuery(
+      "SELECT date, CAST(strftime('%w', date) AS INTEGER) AS w, "
+      'SUM(seconds) AS s, COUNT(*) AS c FROM game_sessions '
+      'WHERE date >= ? GROUP BY date',
+      [fromDate]);
+
+  void _addDay(AggStats stats, _Row day) {
+    final seconds = (day['s'] as num).toInt();
+    stats.totalSeconds += seconds;
+    stats.sessionCount += day['c'] as int;
+    stats.activeDays++;
+    stats.byWeekday[(((day['w'] as int?) ?? 0) + 6) % 7] += seconds;
+  }
+
+  Future<AggStats> stats({required StatsPeriod period}) async {
+    final cache = await _cache();
+    final now = DateTime.now();
     final today = fmtDate(now);
-
-    final total = await db.rawQuery(
-        'SELECT COALESCE(SUM(seconds),0) AS s, COUNT(*) AS c FROM game_sessions WHERE date >= ?',
-        [fromDate]);
-    final totalSeconds = (total.first['s'] as num?)?.toInt() ?? 0;
-    final sessionCount = (total.first['c'] as num?)?.toInt() ?? 0;
-
-    final days = await db.rawQuery(
-        'SELECT COUNT(DISTINCT date) AS d FROM game_sessions WHERE date >= ?',
-        [fromDate]);
-    final activeDays = (days.first['d'] as num?)?.toInt() ?? 0;
-
-    final agg = AggStats(
-      totalSeconds: totalSeconds,
-      sessionCount: sessionCount,
-      activeDays: activeDays,
+    if (cache.statsDate != today) {
+      cache.stats.clear();
+      cache.statsDate = today;
+    }
+    final entry = cache.stats.putIfAbsent(period, _ReadOnce<AggStats>.new);
+    final value = await entry.read(() => _stats(_fromDate(period, now), today));
+    return AggStats(
+      totalSeconds: value.totalSeconds,
+      sessionCount: value.sessionCount,
+      activeDays: value.activeDays,
+      byHour: [...value.byHour],
+      byWeekday: [...value.byWeekday],
+      daily: [...value.daily],
+      topGames: [...value.topGames],
     );
+  }
+
+  Future<AggStats> _stats(String fromDate, String today) async {
+    final agg = AggStats();
+    for (final day in await _sessionDays(fromDate)) {
+      _addDay(agg, day);
+    }
 
     final hours = await db.rawQuery(
         'SELECT hour, SUM(seconds) AS s FROM game_sessions WHERE date >= ? GROUP BY hour',
@@ -343,15 +452,6 @@ class GameRepository implements GameRepositoryLike {
     for (final r in hours) {
       final h = (r['hour'] as num?)?.toInt() ?? 0;
       if (h >= 0 && h < 24) agg.byHour[h] = (r['s'] as num?)?.toInt() ?? 0;
-    }
-
-    final wd = await db.rawQuery(
-        "SELECT CAST(strftime('%w', date) AS INTEGER) AS w, SUM(seconds) AS s "
-        'FROM game_sessions WHERE date >= ? GROUP BY w',
-        [fromDate]);
-    for (final r in wd) {
-      final w = (((r['w'] as num?)?.toInt() ?? 0) + 6) % 7; // 周日 0 → 周一 0
-      agg.byWeekday[w] = (r['s'] as num?)?.toInt() ?? 0;
     }
 
     final dailyRows = await db.rawQuery(
@@ -368,15 +468,14 @@ class GameRepository implements GameRepositoryLike {
     final top = await db.rawQuery(
         // 字符串字面量必须用单引号：部分 SQLite 构建关闭了双引号字符串
         // （SQLITE_DQS=0），写 "" 会直接报「no such column」（打包版实测踩到）
-        "SELECT ds.game_id, COALESCE(NULLIF(g.name_cn, ''), g.name) AS name, SUM(ds.seconds) AS s "
-        'FROM daily_stats ds LEFT JOIN games g ON g.id = ds.game_id '
-        'WHERE ds.date >= ? GROUP BY ds.game_id ORDER BY s DESC LIMIT 10',
+        "SELECT ds.game_id, COALESCE(NULLIF(g.name_cn, ''), g.name) AS name, ds.s "
+        'FROM (SELECT game_id, SUM(seconds) AS s FROM daily_stats '
+        'WHERE date >= ? GROUP BY game_id ORDER BY s DESC LIMIT 10) ds '
+        'LEFT JOIN games g ON g.id = ds.game_id ORDER BY ds.s DESC',
         [fromDate]);
     agg.topGames = top
-        .map((r) => TopGame(
-            (r['game_id'] as num?)?.toInt() ?? 0,
-            (r['name'] ?? '未知').toString(),
-            (r['s'] as num?)?.toInt() ?? 0))
+        .map((r) => TopGame((r['game_id'] as num?)?.toInt() ?? 0,
+            (r['name'] ?? '未知').toString(), (r['s'] as num?)?.toInt() ?? 0))
         .toList();
 
     return agg;
@@ -406,25 +505,36 @@ class GameRepository implements GameRepositoryLike {
     }
     return rows
         .map((r) => TagItem(
-            name: r['tag'] as String, weight: ((r['w'] ?? 0) as num).toDouble()))
+            name: r['tag'] as String,
+            weight: ((r['w'] ?? 0) as num).toDouble()))
         .toList();
   }
 
   /// 主页动态：添加 + 游玩 + 评分记录合并（单条 JOIN 查询，避免 N+1）。
   Future<List<ActivityItem>> recentActivity({int limit = 30}) async {
+    // 各分支先按索引截取前 N 条，再合并和关联作品，避免全量会话联表。
     final rows = await db.rawQuery('''
       SELECT act.type, act.game_id, act.at, act.detail,
              g.name, g.name_cn, g.cover_path, g.nsfw
       FROM (
-        SELECT 'played' AS type, game_id, start_ts AS at, '' AS detail FROM game_sessions
+        SELECT * FROM (
+          SELECT 'played' AS type, game_id, start_ts AS at, '' AS detail
+          FROM game_sessions ORDER BY start_ts DESC LIMIT ?
+        )
         UNION ALL
-        SELECT 'added' AS type, id AS game_id, created_at AS at, '' AS detail FROM games
+        SELECT * FROM (
+          SELECT 'added' AS type, id AS game_id, created_at AS at, '' AS detail
+          FROM games ORDER BY created_at DESC LIMIT ?
+        )
         UNION ALL
-        SELECT 'rated' AS type, id AS game_id, updated_at AS at, user_review AS detail FROM games WHERE user_rating > 0
+        SELECT * FROM (
+          SELECT 'rated' AS type, id AS game_id, updated_at AS at, user_review AS detail
+          FROM games WHERE user_rating > 0 ORDER BY updated_at DESC LIMIT ?
+        )
       ) act
       INNER JOIN games g ON g.id = act.game_id
       ORDER BY act.at DESC LIMIT ?
-    ''', [limit]);
+    ''', [limit, limit, limit, limit]);
     final result = <ActivityItem>[];
     for (final r in rows) {
       final gid = (r['game_id'] as num?)?.toInt() ?? 0;

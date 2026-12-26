@@ -83,11 +83,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('主页'), findsOneWidget);
+    expect(find.textContaining('典藏'), findsNothing);
     expect(find.text('樱花测试作'), findsWidgets);
     expect(find.text('R18'), findsWidgets);
-    expect(find.text('总入库'), findsOneWidget);
+    expect(find.text('游戏总数'), findsOneWidget);
     expect(find.text('本周游玩'), findsOneWidget);
-    expect(find.text('总游玩'), findsOneWidget);
+    expect(find.text('总游玩时长'), findsOneWidget);
     expect(find.text('活跃天数'), findsOneWidget);
     expect(find.text('最近游玩'), findsOneWidget);
     expect(find.text('待玩测试作'), findsWidgets);
@@ -97,6 +99,51 @@ void main() {
     final scoreDx = tester.getTopLeft(find.textContaining('9.4').first).dx;
     expect(r18Dx, lessThan(scoreDx));
   });
+
+  for (final empty in [true, false]) {
+    testWidgets('HomePage without recent games (empty library: $empty)',
+        (tester) async {
+      final games = [
+        if (!empty) Game(id: 1, name: '典藏版', playStatus: PlayStatus.wish),
+      ];
+      await tester.pumpWidget(
+        _fluentHost(
+          overrides: [
+            homeDataProvider.overrideWith((ref) async => HomeData(
+                  week: AggStats(),
+                  month: AggStats(),
+                  all: AggStats(),
+                  recentGames: const [],
+                  activity: const [],
+                  gameCount: games.length,
+                )),
+            allGamesProvider.overrideWith((ref) async => games),
+            allTagsProvider.overrideWith((ref) async => const []),
+          ],
+          child: const HomePage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('主页'), findsOneWidget);
+      expect(find.text('游戏库为空'), empty ? findsOneWidget : findsNothing);
+      expect(find.text('暂无游玩记录'), empty ? findsNothing : findsOneWidget);
+      expect(find.text('典藏版'), empty ? findsNothing : findsOneWidget);
+      expect(find.text('典藏续玩台'), findsNothing);
+      expect(find.text('开启你的视觉小说典藏'), findsNothing);
+      expect(find.text('待玩清单'), empty ? findsNothing : findsOneWidget);
+      expect(find.text('游戏总数'), empty ? findsNothing : findsOneWidget);
+      expect(find.text('游戏推荐'), empty ? findsNothing : findsOneWidget);
+      expect(find.text('最近游玩'), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomePage)),
+        listen: false,
+      );
+      await tester.tap(find.text(empty ? '添加游戏' : '打开游戏库'));
+      await tester.pumpAndSettle();
+      expect(container.read(tabIndexProvider), empty ? Tabs.add : Tabs.library);
+    });
+  }
 
   testWidgets('HomePage Spotlight shows stop session button when running',
       (tester) async {
@@ -130,7 +177,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('停止会话'), findsOneWidget);
+    expect(find.text('停止计时'), findsOneWidget);
     expect(find.text('查看详情'), findsOneWidget);
     expect(find.text('探索百科'), findsOneWidget);
   });

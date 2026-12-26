@@ -1,4 +1,4 @@
-/// Fluent 2 游玩统计页：时段切换、KPI 概览、fl_chart 图表、月度热力、词云与评分墙。
+/// Fluent 2 游玩统计页：时段切换、KPI 概览、fl_chart 图表、游玩热力图、词云与评分墙。
 library;
 
 import 'dart:math' as math;
@@ -51,13 +51,6 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     final cloudAsync = ref.watch(tagCloudProvider(_period));
     final ratedAsync = ref.watch(ratedGamesProvider);
 
-    final subtitle = statsAsync.maybeWhen(
-      skipLoadingOnReload: true,
-      data: (s) =>
-          '${_period.label} · ${fmtDuration(s.totalSeconds)} · ${s.sessionCount} 次游玩',
-      orElse: () => '${_period.label}数据',
-    );
-
     return ScaffoldPage(
       padding: EdgeInsets.zero,
       header: Padding(
@@ -68,19 +61,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('游玩统计', style: theme.typography.title),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: theme.typography.caption?.copyWith(
-                    color: theme.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+            Text('游玩统计', style: theme.typography.title),
             Wrap(
               spacing: 10,
               runSpacing: 8,
@@ -120,7 +101,9 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       ),
       content: statsAsync.when(
         skipLoadingOnReload: true,
-        loading: () => const Center(child: ProgressRing()),
+        loading: () => const Center(
+          child: FluentArchivalLoader(size: 24, label: '正在加载游玩统计…'),
+        ),
         error: (e, _) => Padding(
           padding: const EdgeInsets.all(24),
           child: FluentEmptyState(
@@ -165,12 +148,10 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             builder: (context, constraints) {
               final hourlyCard = _ChartCard(
                 title: '游玩时段分布',
-                subtitle: '按小时累计',
                 child: _HourlyBarChart(byHour: stats.byHour),
               );
               final weekdayCard = _ChartCard(
-                title: '星期分布',
-                subtitle: '按星期一至日累计',
+                title: '按星期统计游玩时长',
                 child: _WeekdayBarChart(byWeekday: stats.byWeekday),
               );
               if (constraints.maxWidth >= 780) {
@@ -195,12 +176,11 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           ).fluentEntrance(index: 1, disable: disableAnim),
           const SizedBox(height: 16),
           _ChartCard(
-            title: '每日游玩趋势',
-            subtitle: '近期活跃天数走势',
+            title: '每日游玩时长（分钟）',
             child: _DailyTrendChart(daily: stats.daily),
           ).fluentEntrance(index: 2, disable: disableAnim),
           const SizedBox(height: 16),
-          _HeatmapCard(period: _period, daily: stats.daily, stats: stats)
+          _HeatmapCard(period: _period, daily: stats.daily)
               .fluentEntrance(index: 3, disable: disableAnim),
           const SizedBox(height: 16),
           _TagCloudSection(
@@ -208,12 +188,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             cloudAsync: cloudAsync,
             onTagTap: (t) => jumpToLibraryFiltered(ref, tag: t.name),
           ).fluentEntrance(index: 4, disable: disableAnim),
-          const SizedBox(height: 16),
-          _PeriodSummaryCard(
-            period: _period,
-            stats: stats,
-            tags: tags,
-          ).fluentEntrance(index: 5, disable: disableAnim),
+          if (stats.topGames.isNotEmpty || tags.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _PeriodSummaryCard(
+              period: _period,
+              stats: stats,
+              tags: tags,
+            ).fluentEntrance(index: 5, disable: disableAnim),
+          ],
           const SizedBox(height: 16),
           _TopGamesCard(
             games: stats.topGames,
@@ -236,6 +218,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   }
 }
 
+/// 无边框 1px 细线四列统计摘要带（与主页、详情页保持一致）。
 class _KpiGrid extends StatelessWidget {
   final StatsPeriod period;
   final AggStats stats;
@@ -244,28 +227,24 @@ class _KpiGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cards = [
-      _StatsKpiCard(
-        icon: FluentIcons.clock_20_regular,
+    final theme = FluentTheme.of(context);
+    final cells = [
+      _StatsMetricCell(
         label: '总游玩时长',
         value: fmtDuration(stats.totalSeconds),
-        hint: '${period.label}累计',
+        hint: period == StatsPeriod.all ? '全部时间' : period.label,
       ),
-      _StatsKpiCard(
-        icon: FluentIcons.games_24_regular,
+      _StatsMetricCell(
         label: '游玩次数',
         value: '${stats.sessionCount} 次',
         hint: '平均每次 ${_avgPerSession(stats)}',
       ),
-      _StatsKpiCard(
-        icon: FluentIcons.calendar_20_regular,
+      _StatsMetricCell(
         label: '活跃天数',
         value: '${stats.activeDays} 天',
-        hint:
-            '日均 ${stats.activeDays == 0 ? '—' : fmtDuration(stats.avgPerActiveDay)}',
+        hint: '有游玩记录的天数',
       ),
-      _StatsKpiCard(
-        icon: FluentIcons.history_20_regular,
+      _StatsMetricCell(
         label: '日均时长',
         value: stats.activeDays == 0
             ? '—'
@@ -274,50 +253,75 @@ class _KpiGrid extends StatelessWidget {
       ),
     ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 720) {
-          return Row(
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: theme.dividerHairline),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 720) {
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < cells.length; i++) ...[
+                    if (i > 0)
+                      Container(
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(vertical: 12),
+                        color: theme.dividerHairline,
+                      ),
+                    Expanded(child: cells[i]),
+                  ],
+                ],
+              ),
+            );
+          }
+          return Column(
             children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(child: cards[i]),
-              ],
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(child: cells[0]),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      color: theme.dividerHairline,
+                    ),
+                    Expanded(child: cells[1]),
+                  ],
+                ),
+              ),
+              Container(height: 1, color: theme.dividerHairline),
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(child: cells[2]),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      color: theme.dividerHairline,
+                    ),
+                    Expanded(child: cells[3]),
+                  ],
+                ),
+              ),
             ],
           );
-        }
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(child: cards[0]),
-                const SizedBox(width: 12),
-                Expanded(child: cards[1]),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: cards[2]),
-                const SizedBox(width: 12),
-                Expanded(child: cards[3]),
-              ],
-            ),
-          ],
-        );
-      },
+        },
+      ),
     );
   }
 }
 
-class _StatsKpiCard extends StatelessWidget {
-  final IconData icon;
+class _StatsMetricCell extends StatelessWidget {
   final String label;
   final String value;
   final String hint;
 
-  const _StatsKpiCard({
-    required this.icon,
+  const _StatsMetricCell({
     required this.label,
     required this.value,
     required this.hint,
@@ -326,35 +330,29 @@ class _StatsKpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    return FluentSurfaceCard(
-      padding: const EdgeInsets.all(14),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: 17, color: theme.accentInk),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.caption?.copyWith(
-                    color: theme.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.typography.caption?.copyWith(
+              color: theme.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.typography.subtitle?.copyWith(
-              fontWeight: FontWeight.w700,
+            style: theme.typography.title?.copyWith(
+              fontSize: 21,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: 4),
@@ -363,7 +361,8 @@ class _StatsKpiCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.typography.caption?.copyWith(
-              color: theme.textSecondary,
+              color: theme.textTertiary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -374,12 +373,10 @@ class _StatsKpiCard extends StatelessWidget {
 
 class _ChartCard extends StatelessWidget {
   final String title;
-  final String? subtitle;
   final Widget child;
 
   const _ChartCard({
     required this.title,
-    this.subtitle,
     required this.child,
   });
 
@@ -392,15 +389,6 @@ class _ChartCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: theme.typography.subtitle),
-          if (subtitle != null && subtitle!.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              subtitle!,
-              style: theme.typography.caption?.copyWith(
-                color: theme.textSecondary,
-              ),
-            ),
-          ],
           const SizedBox(height: 12),
           SizedBox(height: _kChartHeight, child: child),
         ],
@@ -441,7 +429,7 @@ class _HourlyBarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final accent = theme.accentInk;
-    final gridColor = theme.surfaceStroke;
+    final gridColor = theme.dividerHairline;
     final captionStyle = (theme.typography.caption ?? const TextStyle())
         .copyWith(color: theme.textTertiary);
     final tooltipTextStyle = (theme.typography.caption ?? const TextStyle())
@@ -520,11 +508,11 @@ class _HourlyBarChart extends StatelessWidget {
           touchTooltipData: BarTouchTooltipData(
             tooltipRoundedRadius: 6,
             tooltipBorder: BorderSide(color: theme.surfaceStroke),
-            getTooltipColor: (_) => theme.surfaceCard,
+            getTooltipColor: (_) => theme.surfaceOverlay,
             tooltipPadding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             getTooltipItem: (group, gi, rod, ri) => BarTooltipItem(
-              '${group.x}:00 · ${fmtDuration(rod.toY.round())}',
+              '${group.x}:00  ${fmtDuration(rod.toY.round())}',
               tooltipTextStyle,
             ),
           ),
@@ -545,7 +533,7 @@ class _WeekdayBarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final barColor = theme.accentInk;
-    final gridColor = theme.surfaceStroke;
+    final gridColor = theme.dividerHairline;
     final captionStyle = (theme.typography.caption ?? const TextStyle())
         .copyWith(color: theme.textTertiary);
     final tooltipTextStyle = (theme.typography.caption ?? const TextStyle())
@@ -621,11 +609,11 @@ class _WeekdayBarChart extends StatelessWidget {
           touchTooltipData: BarTouchTooltipData(
             tooltipRoundedRadius: 6,
             tooltipBorder: BorderSide(color: theme.surfaceStroke),
-            getTooltipColor: (_) => theme.surfaceCard,
+            getTooltipColor: (_) => theme.surfaceOverlay,
             tooltipPadding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             getTooltipItem: (group, gi, rod, ri) => BarTooltipItem(
-              '周${_days[group.x.toInt() % 7]} · ${fmtDuration(rod.toY.round())}',
+              '周${_days[group.x.toInt() % 7]}  ${fmtDuration(rod.toY.round())}',
               tooltipTextStyle,
             ),
           ),
@@ -644,7 +632,7 @@ class _DailyTrendChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final accent = theme.accentInk;
-    final gridColor = theme.surfaceStroke;
+    final gridColor = theme.dividerHairline;
     final captionStyle = (theme.typography.caption ?? const TextStyle())
         .copyWith(color: theme.textTertiary);
     final tooltipTextStyle = (theme.typography.caption ?? const TextStyle())
@@ -661,7 +649,7 @@ class _DailyTrendChart extends StatelessWidget {
     if (recent.isEmpty) {
       return Center(
         child: Text(
-          '当前时段暂无趋势数据',
+          '暂无游玩记录',
           style: captionStyle,
         ),
       );
@@ -741,7 +729,7 @@ class _DailyTrendChart extends StatelessWidget {
           touchTooltipData: LineTouchTooltipData(
             tooltipRoundedRadius: 6,
             tooltipBorder: BorderSide(color: theme.surfaceStroke),
-            getTooltipColor: (_) => theme.surfaceCard,
+            getTooltipColor: (_) => theme.surfaceOverlay,
             getTooltipItems: (touched) {
               return touched.map((spot) {
                 final idx = spot.x.round().clamp(0, recent.length - 1);
@@ -777,13 +765,8 @@ class _DailyTrendChart extends StatelessWidget {
 class _HeatmapCard extends StatelessWidget {
   final StatsPeriod period;
   final List<DailyPoint> daily;
-  final AggStats stats;
 
-  const _HeatmapCard({
-    required this.period,
-    required this.daily,
-    required this.stats,
-  });
+  const _HeatmapCard({required this.period, required this.daily});
 
   static const int _maxWeeks = 26;
   static const double _cell = 13;
@@ -793,11 +776,8 @@ class _HeatmapCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    final isDark = theme.isDark;
     final accent = theme.accentInk;
-    final emptyCellColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.06);
+    final emptyCellColor = theme.surfaceRecessed;
 
     final today = DateTime.now();
     final todayDay = DateTime(today.year, today.month, today.day);
@@ -822,7 +802,7 @@ class _HeatmapCard extends StatelessWidget {
           byDate.entries.reduce((a, b) => a.value >= b.value ? a : b);
       final shortDate =
           best.key.length >= 6 ? best.key.substring(5) : best.key;
-      bestDayText = '$shortDate · ${fmtDuration(best.value)}';
+      bestDayText = shortDate;
     }
 
     var streak = 0;
@@ -974,10 +954,9 @@ class _HeatmapCard extends StatelessWidget {
       spacing: 24,
       runSpacing: 12,
       children: [
-        _FactItem(label: '最活跃的一天', value: bestDayText),
+        _FactItem(label: '游玩最久的一天', value: bestDayText),
         _FactItem(label: '单日峰值', value: fmtDuration(maxSeconds)),
-        _FactItem(label: '连续记录', value: streak == 0 ? '—' : '$streak 天'),
-        _FactItem(label: '本时段活跃', value: '${stats.activeDays} 天'),
+        _FactItem(label: '连续游玩', value: streak == 0 ? '—' : '$streak 天'),
       ],
     );
 
@@ -988,7 +967,7 @@ class _HeatmapCard extends StatelessWidget {
         children: [
           FluentSectionHeader(
             icon: FluentIcons.calendar_week_numbers_20_regular,
-            title: '月度热力',
+            title: '游玩热力图',
             trailing: FluentBadge(
               text: '${fmtDate(first)} ~ ${fmtDate(today)}',
             ),
@@ -1032,7 +1011,7 @@ class _HeatmapCard extends StatelessWidget {
     }
     final seconds = byDate[fmtDate(date)] ?? 0;
     final tip =
-        '${fmtDate(date)} · ${seconds <= 0 ? '未游玩' : fmtDuration(seconds)}';
+        '${fmtDate(date)}  ${seconds <= 0 ? '未游玩' : fmtDuration(seconds)}';
     return Semantics(
       label: tip,
       child: Tooltip(
@@ -1099,7 +1078,7 @@ class _TagCloudSection extends StatelessWidget {
           FluentSectionHeader(
             icon: FluentIcons.tag_16_regular,
             title: '标签词云',
-            subtitle: '点击任意标签快速筛选游戏库',
+            subtitle: '点击标签筛选游戏库',
             trailing: FluentBadge(text: period.label),
           ),
           const SizedBox(height: 14),
@@ -1107,7 +1086,7 @@ class _TagCloudSection extends StatelessWidget {
             skipLoadingOnReload: true,
             loading: () => const SizedBox(
               height: 120,
-              child: Center(child: ProgressRing()),
+              child: Center(child: FluentArchivalLoader(size: 22)),
             ),
             error: (e, _) => FluentEmptyState(
               icon: FluentIcons.cloud_off_24_regular,
@@ -1117,8 +1096,7 @@ class _TagCloudSection extends StatelessWidget {
             data: (tags) => tags.isEmpty
                 ? const FluentEmptyState(
                     icon: FluentIcons.tag_16_regular,
-                    title: '还没有足够的数据',
-                    message: '先去玩一会儿作品，再来生成标签词云吧',
+                    title: '暂无标签数据',
                   )
                 : Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1155,14 +1133,19 @@ class _PeriodSummaryCard extends StatelessWidget {
         children: [
           FluentSectionHeader(
             icon: FluentIcons.sparkle_20_regular,
-            title: '${period.label}总结',
-            trailing: FluentBadge(text: period.label),
+            title: period == StatsPeriod.all ? '游玩概览' : '${period.label}概览',
           ),
           const SizedBox(height: 10),
-          Text(
-            _buildSummary(period, stats, tags),
-            style: theme.typography.body?.copyWith(height: 1.75),
-          ),
+          if (stats.topGames.isNotEmpty)
+            Text(
+              '游玩最久　${stats.topGames.first.name}（${fmtDuration(stats.topGames.first.seconds)}）',
+              style: theme.typography.body?.copyWith(height: 1.75),
+            ),
+          if (tags.isNotEmpty)
+            Text(
+              '常见标签　${tags.take(4).map((t) => t.name).join('、')}',
+              style: theme.typography.body?.copyWith(height: 1.75),
+            ),
         ],
       ),
     );
@@ -1187,7 +1170,7 @@ class _TopGamesCard extends StatelessWidget {
         children: [
           FluentSectionHeader(
             icon: FluentIcons.timeline_20_regular,
-            title: '游戏时长 Top 10',
+            title: '游玩时长前 10 名',
             trailing: FluentBadge(text: '${games.length} 部'),
           ),
           const SizedBox(height: 12),
@@ -1195,7 +1178,6 @@ class _TopGamesCard extends StatelessWidget {
             const FluentEmptyState(
               icon: FluentIcons.games_24_regular,
               title: '暂无游玩记录',
-              message: '这个时段还没有游玩记录',
             )
           else
             Column(
@@ -1337,13 +1319,13 @@ class _RatedGamesSection extends StatelessWidget {
       skipLoadingOnReload: true,
       loading: () => const FluentSurfaceCard(
         padding: EdgeInsets.all(24),
-        child: Center(child: ProgressRing()),
+        child: Center(child: FluentArchivalLoader(size: 22)),
       ),
       error: (e, _) => FluentSurfaceCard(
         padding: const EdgeInsets.all(16),
         child: FluentEmptyState(
           icon: FluentIcons.error_circle_24_regular,
-          title: '评分墙加载失败',
+          title: '评分加载失败',
           message: '$e',
           action: FilledButton(
             onPressed: onRetry,
@@ -1366,7 +1348,7 @@ class _RatedGamesSection extends StatelessWidget {
             children: [
               FluentSectionHeader(
                 icon: FluentIcons.star_20_regular,
-                title: '评分墙',
+                title: '我的评分',
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1382,8 +1364,8 @@ class _RatedGamesSection extends StatelessWidget {
               if (rated.isEmpty)
                 const FluentEmptyState(
                   icon: FluentIcons.star_16_regular,
-                  title: '还没有评分作品',
-                  message: '前往游戏详情页为喜欢的作品打分吧',
+                  title: '暂无评分',
+                  message: '可在游戏详情页评分',
                 )
               else
                 GridView.builder(
@@ -1512,20 +1494,3 @@ DateTime _periodStart(StatsPeriod period, DateTime now) => switch (period) {
       StatsPeriod.year => DateTime(now.year, 1, 1),
       StatsPeriod.all => DateTime(2000),
     };
-
-String _buildSummary(StatsPeriod period, AggStats s, List<TagItem> tags) {
-  if (s.totalSeconds == 0) {
-    return '这个${period.label}还没有游玩记录，打开一部作品开始新的故事吧。';
-  }
-  final topTags = tags.take(4).map((t) => t.name).toList();
-  final topGame = s.topGames.isEmpty ? '' : s.topGames.first.name;
-  final durText = fmtDuration(s.totalSeconds);
-  final avg = _avgPerSession(s);
-  final tagText =
-      topTags.isEmpty ? '' : '，最吸引你的关键词是「${topTags.join('」「')}」';
-  final gameText = topGame.isEmpty ? '' : '，投入最多的作品是《$topGame》';
-  return '这个${period.label}你游玩了 $durText，分布在 ${s.activeDays} 天、共 ${s.sessionCount} 次，'
-      '平均每次 $avg'
-      '$gameText$tagText。'
-      '${s.activeDays >= 5 ? '保持这样细腻的节奏，故事会一直陪着你。' : '偶尔也要记得休息，故事不会跑。'}';
-}

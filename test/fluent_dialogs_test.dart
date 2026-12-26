@@ -236,10 +236,10 @@ void main() {
       await tester.tap(find.text('识别存档目录'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
-      expect(find.byType(ProgressRing), findsOneWidget);
+      expect(find.byType(FluentArchivalLoader), findsOneWidget);
 
       await tester.pumpAndSettle();
-      expect(find.byType(ProgressRing), findsNothing);
+      expect(find.byType(FluentArchivalLoader), findsNothing);
       expect(find.text('高 92'), findsOneWidget);
       expect(find.text('目录不存在'), findsOneWidget);
       expect(find.text('手动浏览目录'), findsOneWidget);

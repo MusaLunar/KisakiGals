@@ -42,8 +42,7 @@ class _FilterRailState extends ConsumerState<FilterRail> {
   }
 
   void _apply() {
-    bumpLibrary(ref);
-    setState(() {});
+    applyLibraryFilter(ref);
   }
 
   void _clearFilters() {
@@ -77,7 +76,6 @@ class _FilterRailState extends ConsumerState<FilterRail> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(libraryVersionProvider);
     final filter = ref.watch(libraryFilterProvider);
     final theme = FluentTheme.of(context);
     final accent = theme.accentInk;

@@ -141,17 +141,17 @@ void main() {
     expect(find.byType(BreadcrumbBar<String>), findsOneWidget);
     expect(find.byType(CommandBar), findsOneWidget);
     expect(find.text('游玩路径'), findsOneWidget);
-    expect(find.text('档案与标签'), findsOneWidget);
-    expect(find.text('会话与存档'), findsOneWidget);
+    expect(find.text('资料与标签'), findsOneWidget);
+    expect(find.text('记录与存档'), findsOneWidget);
 
-    // 切换到「会话与存档」
-    await tester.tap(find.text('会话与存档'));
+    // 切换到「记录与存档」
+    await tester.tap(find.text('记录与存档'));
     await tester.pumpAndSettle();
     expect(find.textContaining('4.0 小时'), findsWidgets);
     expect(find.text(r'D:\Saves\Clannad'), findsOneWidget);
 
-    // 切换到「档案与标签」并点击标签筛选跳转
-    await tester.tap(find.text('档案与标签'));
+    // 切换到「资料与标签」并点击标签筛选跳转
+    await tester.tap(find.text('资料与标签'));
     await tester.pumpAndSettle();
     expect(find.text('光坂小镇上的家族与羁绊物语。'), findsOneWidget);
     expect(find.text('CLANNAD'), findsOneWidget);
@@ -228,15 +228,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('F12'), findsWidgets);
+    expect(find.text('游戏内截图快捷键'), findsOneWidget);
     expect(find.text('导入截图'), findsOneWidget);
-    expect(find.text('添加节点'), findsOneWidget);
+    expect(find.text('添加记录'), findsOneWidget);
     expect(find.text('旧分支笔记'), findsOneWidget);
 
     // 1. Authoring note + image import
     await tester.enterText(find.byType(TextBox).first, '第二章新路线');
     await tester.tap(find.text('导入截图'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('添加节点'));
+    await tester.tap(find.text('添加记录'));
     await tester.pumpAndSettle();
 
     expect(addedNote, '第二章新路线');
@@ -268,7 +269,7 @@ void main() {
     // 4. Delete node with confirmation
     await tester.tap(find.byKey(const ValueKey('playpath-delete-99')));
     await tester.pumpAndSettle();
-    expect(find.text('删除游玩路径节点'), findsOneWidget);
+    expect(find.text('删除游玩记录'), findsOneWidget);
     await tester.tap(find.widgetWithText(Button, '删除').last);
     await tester.pumpAndSettle();
     expect(deletedNodeId, 99);
@@ -453,7 +454,7 @@ void main() {
     expect(find.text('基本信息'), findsWidgets);
     expect(find.text('启动与目录'), findsWidgets);
     expect(find.text('存档与备份'), findsWidgets);
-    expect(find.text('视觉封面'), findsWidgets);
+    expect(find.text('封面与背景'), findsWidgets);
     expect(find.byType(Expander), findsNWidgets(4));
     expect(find.byType(ComboBox<PlayStatus>), findsOneWidget);
 
@@ -470,7 +471,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('edit-le-switch')), findsNothing);
 
-    // Anchor jump to 视觉封面
+    // Anchor jump to 封面与背景
     await tester.tap(find.byKey(const ValueKey('edit-anchor-media')));
     await tester.pumpAndSettle();
 
@@ -528,10 +529,42 @@ void main() {
 
     final toggleItem = find.byKey(const ValueKey('detail_le_toggle_item'));
     expect(toggleItem, findsOneWidget);
+    final untopmostItem =
+        find.byKey(const ValueKey('detail_untopmost_toggle_item'));
+    expect(untopmostItem, findsOneWidget);
+    // 取消游戏置顶位于 LE 转区启动正下方
+    expect(
+      tester.getTopLeft(untopmostItem).dy,
+      greaterThan(tester.getTopLeft(toggleItem).dy),
+    );
+
     final switchWidget = tester.widget<ToggleSwitch>(
       find.byKey(const ValueKey('detail_le_toggle_switch')),
     );
     expect(switchWidget.checked, isFalse);
+    final untopmostSwitchOff = tester.widget<ToggleSwitch>(
+      find.byKey(const ValueKey('detail_untopmost_toggle_switch')),
+    );
+    expect(untopmostSwitchOff.checked, isFalse);
+
+    // 点击取消游戏置顶开关
+    await tester.tap(untopmostItem);
+    await tester.pumpAndSettle();
+    final untopmostSwitchOn = tester.widget<ToggleSwitch>(
+      find.byKey(const ValueKey('detail_untopmost_toggle_switch')),
+    );
+    expect(untopmostSwitchOn.checked, isTrue);
+
+    await tester.tap(untopmostItem);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ToggleSwitch>(
+            find.byKey(const ValueKey('detail_untopmost_toggle_switch')),
+          )
+          .checked,
+      isFalse,
+    );
 
     // 点击菜单内开关条目启用 LE 转区
     await tester.tap(toggleItem);

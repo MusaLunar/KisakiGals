@@ -1,11 +1,10 @@
-/// Fluent 2 AI 助手页：游玩智能总结 + 个性化作品推荐 + 一键刮削入库。
+/// Fluent 2 AI 助手页：游玩总结 + 个性化作品推荐 + 一键刮削入库。
 ///
 /// 请求生命周期与状态由 app 级 `aiStateProvider`（非 autoDispose）持有，
 /// 切换侧栏页签不会中断进行中的请求，也不会丢失已生成内容。
 library;
 
 import 'package:fluent_ui/fluent_ui.dart' hide FluentIcons;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/settings_store.dart';
@@ -16,7 +15,6 @@ import '../../state/ai_state.dart';
 import '../discover/game_explore_page.dart';
 import '../fluent/fluent_icons.dart';
 import '../fluent/fluent_motion.dart';
-import '../fluent/fluent_notices.dart';
 import '../fluent/fluent_surfaces.dart';
 import '../fluent/fluent_theme.dart';
 import '../library/game_actions.dart';
@@ -94,9 +92,7 @@ class _AiPageState extends ConsumerState<AiPage> {
                   Text('AI 助手', style: theme.typography.title),
                   const SizedBox(height: 2),
                   Text(
-                    '基于你的游玩数据与标签词云生成智能总结与作品推荐；数据仅用于当次请求，不上传游戏文件',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    '生成时会向 AI 服务发送游戏名、游玩统计、评分、收藏和标签，不上传游戏文件。',
                     style: theme.typography.caption?.copyWith(
                       color: theme.textSecondary,
                     ),
@@ -136,7 +132,7 @@ class _AiPageState extends ConsumerState<AiPage> {
             if (notConfigured) ...[
               InfoBar(
                 title: const Text('尚未配置 AI 服务'),
-                content: const Text(kAiNotConfiguredMsg),
+                content: const Text('请填写 Base URL、API Key 和模型名称。'),
                 severity: InfoBarSeverity.warning,
                 isLong: true,
                 action: FilledButton(
@@ -170,7 +166,7 @@ class _AiPageState extends ConsumerState<AiPage> {
             ).fluentEntrance(index: 2, disable: disableAnim),
             const SizedBox(height: 10),
             Text(
-              '提示：AI 输出仅供参考；点击推荐卡片可先查看百科资料，点击「加入」则会匹配多源元数据后入库。',
+              'AI 生成的内容仅供参考。',
               style: theme.typography.caption?.copyWith(
                 color: theme.textSecondary,
               ),
@@ -210,24 +206,15 @@ class _SummaryCard extends StatelessWidget {
         children: [
           FluentSectionHeader(
             icon: FluentIcons.sparkle_20_regular,
-            title: '游玩智能总结',
+            title: '游玩总结',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (ai.hasSummary && !ai.summarizing) ...[
-                  Button(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: ai.summary));
-                      showNotice('已复制游玩总结');
-                    },
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(FluentIcons.copy_16_regular, size: 15),
-                        SizedBox(width: 6),
-                        Text('复制'),
-                      ],
-                    ),
+                  FluentCopyButton(
+                    textToCopy: ai.summary,
+                    label: '复制',
+                    compact: true,
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -264,7 +251,7 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (ai.summarizing) ...[
-            _ProgressRow(text: '正在结合游玩数据生成总结…'),
+            _ProgressRow(text: '正在生成总结…'),
             if (!ai.hasSummary) ...[
               const SizedBox(height: 10),
               _ShimmerSkeletonBox(height: 18, disableAnim: disableAnim),
@@ -313,7 +300,7 @@ class _SummaryCard extends StatelessWidget {
           ],
           if (!ai.summarizing && !ai.hasSummary && ai.summaryError == null)
             Text(
-              '点击「生成总结」，AI 将结合总时长、活跃天数、最常玩作品与标签词云生成一段总结点评。',
+              '根据游玩记录和标签总结偏好。',
               style: theme.typography.caption?.copyWith(
                 color: theme.textSecondary,
               ),
@@ -387,7 +374,7 @@ class _RecommendCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (ai.loadingRecommendations) ...[
-            _ProgressRow(text: 'AI 正在挑选作品，并核对库内是否已有…'),
+            _ProgressRow(text: '正在获取推荐…'),
             const SizedBox(height: 12),
             _ShimmerSkeletonBox(height: 84, disableAnim: disableAnim),
             const SizedBox(height: 10),
@@ -417,10 +404,11 @@ class _RecommendCard extends StatelessWidget {
               itemBuilder: (context, index) => _RecCard(rec: recs[index]),
             )
           else
-            const FluentEmptyState(
-              icon: FluentIcons.wand_20_regular,
-              title: '还没有推荐结果',
-              message: '点击右上角「获取推荐」，AI 将结合库内作品与高频标签推荐 6 部新作品；点击卡片查看百科或一键入库。',
+            Text(
+              '根据游戏库和常用标签推荐 6 部游戏。',
+              style: theme.typography.caption?.copyWith(
+                color: theme.textSecondary,
+              ),
             ),
         ],
       ),
@@ -576,10 +564,9 @@ class _AddControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     return switch (state) {
-      RecAddState.working => const SizedBox(
-          width: 24,
-          height: 24,
-          child: ProgressRing(strokeWidth: 2.5),
+      RecAddState.working => const FluentArchivalLoader(
+          size: 20,
+          strokeWidth: 2,
         ),
       RecAddState.added => FluentStatusPill.label(
           label: '已入库',
@@ -623,24 +610,10 @@ class _ProgressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = FluentTheme.of(context);
-    return Row(
-      children: [
-        const SizedBox(
-          width: 16,
-          height: 16,
-          child: ProgressRing(strokeWidth: 2),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: theme.typography.caption?.copyWith(
-              color: theme.textSecondary,
-            ),
-          ),
-        ),
-      ],
+    return FluentArchivalLoader(
+      size: 16,
+      strokeWidth: 1.8,
+      label: text,
     );
   }
 }
@@ -659,19 +632,19 @@ class _ShimmerSkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     return FractionallySizedBox(
       widthFactor: widthFactor,
       alignment: Alignment.centerLeft,
       child: Container(
         height: height,
         decoration: BoxDecoration(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.06),
+          color: theme.skeletonBase,
           borderRadius: BorderRadius.circular(6),
         ),
-      ).fluentShimmer(disable: disableAnim),
+      ).fluentShimmer(
+        disable: disableAnim,
+        highlightColor: theme.skeletonHighlight,
+      ),
     );
   }
 }

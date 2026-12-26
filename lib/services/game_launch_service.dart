@@ -76,11 +76,16 @@ class GameLaunchService {
       }
       if (result.message.isNotEmpty) showNotice(result.message);
 
+      final disableTopmost = await settings.disableTopmostForGame(game.id!);
+      final keepDisableTopmost = await settings.keepDisableTopmost();
+
       tracker.startTracking(
         gameId: game.id!,
         exePath: game.exePath,
         directory: game.directory,
         mode: mode,
+        disableTopmost: disableTopmost,
+        keepDisableTopmost: keepDisableTopmost,
       );
       ref.read(trackingGameProvider.notifier).state = game.id!;
       await settings.setString('runtime.last_game', '${game.id}');

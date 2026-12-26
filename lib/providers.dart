@@ -38,7 +38,8 @@ class AccentPresetController extends StateNotifier<AccentPreset> {
 
   Future<void> set(AccentPreset preset) async {
     state = preset;
-    await AppServices.I.settings.setString(SettingsStore.kAccentPreset, preset.id);
+    await AppServices.I.settings
+        .setString(SettingsStore.kAccentPreset, preset.id);
   }
 }
 
@@ -162,12 +163,25 @@ final resourceQueryProvider = StateProvider<String>((ref) => '');
 final libraryFilterProvider =
     StateProvider<LibraryFilter>((ref) => LibraryFilter());
 
+/// 筛选只刷新当前结果。发布新对象，避免把一次输入广播为一次全库写入。
+void applyLibraryFilter(WidgetRef ref) {
+  final f = ref.read(libraryFilterProvider);
+  ref.read(libraryFilterProvider.notifier).state = LibraryFilter()
+    ..query = f.query
+    ..status = f.status
+    ..tag = f.tag
+    ..developer = f.developer
+    ..source = f.source
+    ..favoriteOnly = f.favoriteOnly
+    ..sort = f.sort;
+}
+
 class GamesController extends AsyncNotifier<List<Game>> {
   @override
   Future<List<Game>> build() async {
     ref.watch(libraryVersionProvider);
     final filter = ref.watch(libraryFilterProvider);
-    final games = await AppServices.I.repo.listGames(
+    return AppServices.I.repo.listGames(
       query: filter.query,
       status: filter.status,
       tag: filter.tag,
@@ -176,12 +190,6 @@ class GamesController extends AsyncNotifier<List<Game>> {
       favorite: filter.favoriteOnly ? true : null,
       sort: filter.sort,
     );
-    if (filter.sort == GameSort.platformRatingDesc) {
-      final best = await AppServices.I.repo.bestPlatformRatings();
-      games.sort((a, b) =>
-          (best[b.id] ?? 0).compareTo(best[a.id] ?? 0));
-    }
-    return games;
   }
 
   void refresh() => ref.read(libraryVersionProvider.notifier).state++;
@@ -231,7 +239,7 @@ void jumpToLibraryFiltered(
   if (developer != null || tag != null || source != null) {
     ref.read(librarySidebarProvider.notifier).state = true;
   }
-  ref.read(libraryVersionProvider.notifier).state++;
+  applyLibraryFilter(ref);
 }
 
 /// 跨页打开「入库」标签页时的预填参数（由游戏库「添加游戏」或拖拽入库写入）。
@@ -279,8 +287,7 @@ final usedSourcesProvider = FutureProvider<List<String>>((ref) async {
 /// 已评分游戏（**不受游戏库筛选影响**，统计页评分墙专用）。
 final ratedGamesProvider = FutureProvider<List<Game>>((ref) async {
   ref.watch(libraryVersionProvider);
-  final all = await AppServices.I.repo.listGames(
-      sort: GameSort.userRatingDesc);
+  final all = await AppServices.I.repo.listGames(sort: GameSort.userRatingDesc);
   return all.where((g) => g.userRating > 0).toList();
 });
 
@@ -303,14 +310,13 @@ final playPathProvider =
 
 // ---------- 单个游戏 ----------
 
-final gameProvider =
-    FutureProvider.family<Game?, int>((ref, id) async {
+final gameProvider = FutureProvider.family<Game?, int>((ref, id) async {
   ref.watch(libraryVersionProvider);
   return AppServices.I.repo.getGame(id);
 });
 
-final gameSourcesProvider = FutureProvider.family<List<SourceRecord>,
-    int>((ref, id) async => AppServices.I.repo.sourcesOf(id));
+final gameSourcesProvider = FutureProvider.family<List<SourceRecord>, int>(
+    (ref, id) async => AppServices.I.repo.sourcesOf(id));
 
 final gameTagsProvider = FutureProvider.family<List<TagItem>, int>(
     (ref, id) async => AppServices.I.repo.tagsOf(id));
@@ -337,37 +343,32 @@ class HomeData {
 final homeDataProvider = FutureProvider<HomeData>((ref) async {
   ref.watch(libraryVersionProvider);
   final repo = AppServices.I.repo;
-  final results = await Future.wait([
-    repo.stats(period: StatsPeriod.week),
-    repo.stats(period: StatsPeriod.month),
-    repo.stats(period: StatsPeriod.all),
+  final (totals, activity, count, recent) = await (
+    repo.homeTotals(),
     repo.recentActivity(limit: 40),
     repo.gameCount(),
-  ]);
-  final recent = (await repo.listGames(sort: GameSort.lastPlayedDesc))
-      .where((g) => g.lastPlayedAt != null)
-      .take(10)
-      .toList();
+    repo.recentForHome(),
+  ).wait;
   return HomeData(
-    week: results[0] as AggStats,
-    month: results[1] as AggStats,
-    all: results[2] as AggStats,
+    week: totals.week,
+    month: totals.month,
+    all: totals.all,
     recentGames: recent,
-    activity: results[3] as List<ActivityItem>,
-    gameCount: results[4] as int,
+    activity: activity,
+    gameCount: count,
   );
 });
 
 // ---------- 统计 ----------
 
-final statsProvider = FutureProvider.family<AggStats, StatsPeriod>(
-    (ref, period) async {
+final statsProvider =
+    FutureProvider.family<AggStats, StatsPeriod>((ref, period) async {
   ref.watch(libraryVersionProvider);
   return AppServices.I.repo.stats(period: period);
 });
 
-final tagCloudProvider = FutureProvider.family<List<TagItem>, StatsPeriod>(
-    (ref, period) async {
+final tagCloudProvider =
+    FutureProvider.family<List<TagItem>, StatsPeriod>((ref, period) async {
   ref.watch(libraryVersionProvider);
   return AppServices.I.repo.tagCloud(period: period);
 });

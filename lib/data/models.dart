@@ -7,37 +7,111 @@ import '../core/constants.dart';
 import '../core/media_paths.dart';
 import '../core/utils.dart';
 
+/// sqflite 的 QueryRow 引用了整个结果集。把单行值分离后，详情页持有一部作品
+/// 不会让整份旧库常驻内存。只共享不可变的列值，时间和 JSON 留给 Game 按需解码。
+class GameRow {
+  final int id;
+  final String name;
+  final String nameCn;
+  final String? aliasesText;
+  final String coverPath;
+  final String developer;
+  final String releaseDate;
+  final String summary;
+  final bool nsfw;
+  final int playStatus;
+  final double userRating;
+  final String userReview;
+  final String exePath;
+  final String directory;
+  final String launchType;
+  final int isFavorite;
+  final int totalSeconds;
+  final String? createdAtText;
+  final String? updatedAtText;
+  final String? firstPlayedAtText;
+  final String? lastPlayedAtText;
+  final String? screenshotsText;
+  final String backgroundUrl;
+  final String localeMode;
+  final String savePath;
+  final String deviceId;
+  final String relPath;
+  final String dirName;
+
+  GameRow(Map<String, dynamic> row)
+      : id = row['id'] as int,
+        name = (row['name'] ?? '') as String,
+        nameCn = (row['name_cn'] ?? '') as String,
+        coverPath = (row['cover_path'] ?? '') as String,
+        developer = (row['developer'] ?? '') as String,
+        releaseDate = (row['release_date'] ?? '') as String,
+        summary = (row['summary'] ?? '') as String,
+        nsfw = (row['nsfw'] ?? 0) as int == 1,
+        playStatus = (row['play_status'] ?? 1) as int,
+        userRating = ((row['user_rating'] ?? 0) as num).toDouble(),
+        userReview = (row['user_review'] ?? '') as String,
+        exePath = (row['exe_path'] ?? '') as String,
+        directory = (row['directory'] ?? '') as String,
+        launchType = (row['launch_type'] ?? 'local') as String,
+        isFavorite = (row['is_favorite'] ?? 0) as int,
+        totalSeconds = (row['total_seconds'] ?? 0) as int,
+        backgroundUrl = (row['background_url'] ?? '') as String,
+        localeMode = (row['locale_mode'] ?? 'none') as String,
+        savePath = (row['save_path'] ?? '') as String,
+        deviceId = (row['device_id'] ?? '') as String,
+        relPath = (row['rel_path'] ?? '') as String,
+        dirName = (row['dir_name'] ?? '') as String,
+        aliasesText = row['aliases'] as String?,
+        createdAtText = row['created_at'] as String?,
+        updatedAtText = row['updated_at'] as String?,
+        firstPlayedAtText = row['first_played_at'] as String?,
+        lastPlayedAtText = row['last_played_at'] as String?,
+        screenshotsText = row['screenshots'] as String?;
+}
+
 class Game {
-  int? id;
-  String name;
-  String nameCn;
-  List<String> aliases;
-  String coverPath; // 本地封面绝对路径（空=无）
-  String developer;
-  String releaseDate; // YYYY-MM-DD
-  String summary;
-  bool nsfw;
-  PlayStatus playStatus;
-  double userRating; // 0-10，0=未评分
-  String userReview;
-  String exePath;
-  String directory;
-  String launchType; // local
-  bool isFavorite;
-  int totalSeconds;
+  final GameRow? _row;
+
+  Game.fromStored(GameRow row) : _row = row;
+  Game.fromRow(Map<String, dynamic> row) : this.fromStored(GameRow(row));
+
+  static DateTime? _parseDate(String? value) =>
+      value == null || value.isEmpty ? null : DateTime.tryParse(value);
+
+  late int? id = _row!.id;
+  late String name = _row!.name;
+  late String nameCn = _row!.nameCn;
+  late List<String> aliases = decodeAliases(_row!.aliasesText);
+  late String coverPath = _row!.coverPath; // 本地封面绝对路径（空=无）
+  late String developer = _row!.developer;
+  late String releaseDate = _row!.releaseDate; // YYYY-MM-DD
+  late String summary = _row!.summary;
+  late bool nsfw = _row!.nsfw;
+  late PlayStatus playStatus = PlayStatus.fromValue(_row!.playStatus);
+  late double userRating = _row!.userRating; // 0-10，0=未评分
+  late String userReview = _row!.userReview;
+  late String exePath = _row!.exePath;
+  late String directory = _row!.directory;
+  late String launchType = _row!.launchType; // local
+  late bool isFavorite = _row!.isFavorite == 1;
+  late int totalSeconds = _row!.totalSeconds;
+
   /// 游玩次数（非持久化列，getGame 时由 game_sessions 统计填充）
   int sessionCount = 0;
-  DateTime createdAt;
-  DateTime updatedAt;
-  DateTime? firstPlayedAt;
-  DateTime? lastPlayedAt;
-  List<String> screenshots; // 刮削得到的截图 URL
-  String backgroundUrl; // 详情页背景（本地路径，空=纯色）
-  String localeMode; // none | japanese（japanese 走 Locale Emulator 转区启动）
-  String savePath; // 存档目录（用于备份/恢复）
-  String deviceId; // 添加时的设备标识（换机导入时用于判断路径是否需要重定位）
-  String relPath; // 相对某个库根目录的路径（换机后可据此还原）
-  String dirName; // 游戏目录名（按名搜索定位的兜底依据）
+  late DateTime createdAt = _parseDate(_row!.createdAtText) ?? DateTime.now();
+  late DateTime updatedAt = _parseDate(_row!.updatedAtText) ?? DateTime.now();
+  late DateTime? firstPlayedAt = _parseDate(_row!.firstPlayedAtText);
+  late DateTime? lastPlayedAt = _parseDate(_row!.lastPlayedAtText);
+  late List<String> screenshots =
+      _parseStringList(_row!.screenshotsText); // 刮削得到的截图 URL
+  late String backgroundUrl = _row!.backgroundUrl; // 详情页背景（本地路径，空=纯色）
+  late String localeMode =
+      _row!.localeMode; // none | japanese（japanese 走 Locale Emulator 转区启动）
+  late String savePath = _row!.savePath; // 存档目录（用于备份/恢复）
+  late String deviceId = _row!.deviceId; // 添加时的设备标识（换机导入时用于判断路径是否需要重定位）
+  late String relPath = _row!.relPath; // 相对某个库根目录的路径（换机后可据此还原）
+  late String dirName = _row!.dirName; // 游戏目录名（按名搜索定位的兜底依据）
 
   Game({
     this.id,
@@ -68,7 +142,8 @@ class Game {
     this.deviceId = '',
     this.relPath = '',
     this.dirName = '',
-  })  : aliases = aliases ?? [],
+  })  : _row = null,
+        aliases = aliases ?? [],
         screenshots = screenshots ?? [],
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
@@ -79,7 +154,7 @@ class Game {
   /// 显示名：中文名优先。
   String get displayName => nameCn.isNotEmpty ? nameCn : name;
 
-  static List<String> _parseAliases(String? raw) {
+  static List<String> decodeAliases(String? raw) {
     if (raw == null || raw.isEmpty) return const [];
     final decoded = jsonDecodeMap(raw)['list'];
     if (decoded is List) return decoded.map((e) => e.toString()).toList();
@@ -89,45 +164,13 @@ class Game {
   static List<String> _parseStringList(String? raw) {
     if (raw == null || raw.isEmpty) return const [];
     try {
-      if (jsonDecode(raw) is List) {
-        return [for (final e in jsonDecode(raw) as List) e.toString()];
+      final values = jsonDecode(raw);
+      if (values is List) {
+        return [for (final e in values) e.toString()];
       }
     } catch (_) {}
     return const [];
   }
-
-  static Game fromRow(Map<String, dynamic> r) => Game(
-        id: r['id'] as int,
-        name: (r['name'] ?? '') as String,
-        nameCn: (r['name_cn'] ?? '') as String,
-        aliases: _parseAliases(r['aliases'] as String?),
-        coverPath: (r['cover_path'] ?? '') as String,
-        developer: (r['developer'] ?? '') as String,
-        releaseDate: (r['release_date'] ?? '') as String,
-        summary: (r['summary'] ?? '') as String,
-        nsfw: (r['nsfw'] ?? 0) as int == 1,
-        playStatus: PlayStatus.fromValue((r['play_status'] ?? 1) as int),
-        userRating: ((r['user_rating'] ?? 0) as num).toDouble(),
-        userReview: (r['user_review'] ?? '') as String,
-        exePath: (r['exe_path'] ?? '') as String,
-        directory: (r['directory'] ?? '') as String,
-        launchType: (r['launch_type'] ?? 'local') as String,
-        isFavorite: (r['is_favorite'] ?? 0) as int == 1,
-        totalSeconds: (r['total_seconds'] ?? 0) as int,
-        createdAt: DateTime.tryParse((r['created_at'] ?? '') as String) ??
-            DateTime.now(),
-        updatedAt: DateTime.tryParse((r['updated_at'] ?? '') as String) ??
-            DateTime.now(),
-        firstPlayedAt: DateTime.tryParse((r['first_played_at'] ?? '') as String),
-        lastPlayedAt: DateTime.tryParse((r['last_played_at'] ?? '') as String),
-        screenshots: _parseStringList(r['screenshots'] as String?),
-        backgroundUrl: (r['background_url'] ?? '') as String,
-        localeMode: (r['locale_mode'] ?? 'none') as String,
-        savePath: (r['save_path'] ?? '') as String,
-        deviceId: (r['device_id'] ?? '') as String,
-        relPath: (r['rel_path'] ?? '') as String,
-        dirName: (r['dir_name'] ?? '') as String,
-      );
 
   Map<String, dynamic> toRow() => {
         if (id != null) 'id': id,
@@ -282,8 +325,7 @@ class AggStats {
         daily = daily ?? [],
         topGames = topGames ?? [];
 
-  int get avgPerActiveDay =>
-      activeDays == 0 ? 0 : totalSeconds ~/ activeDays;
+  int get avgPerActiveDay => activeDays == 0 ? 0 : totalSeconds ~/ activeDays;
 }
 
 class DailyPoint {

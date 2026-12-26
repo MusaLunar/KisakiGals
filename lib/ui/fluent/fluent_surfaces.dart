@@ -6,6 +6,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart' hide FluentIcons;
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,6 +17,8 @@ import '../../providers.dart';
 import 'fluent_icons.dart';
 import 'fluent_motion.dart';
 import 'fluent_theme.dart';
+
+export 'fluent_micro.dart';
 
 /// 标准 Win11 卡片容器：中性层 + 1px 描边 + 8px 圆角 + 键盘焦点环与平滑悬停态。
 class FluentSurfaceCard extends StatelessWidget {
@@ -49,8 +52,7 @@ class FluentSurfaceCard extends StatelessWidget {
     final isDark = theme.isDark;
     final disableAnim = fluentAnimationsDisabled(context);
 
-    final defaultBase =
-        isDark ? const Color(0xD82C2C2C) : const Color(0xEBFFFFFF);
+    final defaultBase = theme.surfaceCard;
     final baseBg = backgroundColor ??
         (selected
             ? Color.alphaBlend(
@@ -66,33 +68,46 @@ class FluentSurfaceCard extends StatelessWidget {
       } else if (hovered) {
         resolvedBg = backgroundColor != null || selected
             ? Color.alphaBlend(theme.subtleHover, baseBg)
-            : (isDark ? const Color(0xE8353535) : const Color(0xFFFFFFFF));
+            : theme.surfaceCardHover;
       }
     }
 
-    final borderColor = (selected || (hovered && onTap != null))
-        ? theme.accentInk.withValues(alpha: selected ? 0.85 : 0.65)
-        : theme.surfaceStroke;
+    final borderColor = selected
+        ? theme.accentInk.withValues(alpha: 0.85)
+        : (hovered && onTap != null)
+            ? theme.accentBorder
+            : theme.surfaceStroke;
 
-    return AnimatedContainer(
+    final interactive = onTap != null;
+    final liftY = (!disableAnim && interactive)
+        ? (pressed ? 0.5 : (hovered ? -2.0 : 0.0))
+        : 0.0;
+    final pressScale =
+        (!disableAnim && interactive && pressed) ? 0.988 : 1.0;
+
+    final box = AnimatedContainer(
       duration: disableAnim ? Duration.zero : FluentMotion.fast,
-      curve: FluentMotion.enterCurve,
+      curve: FluentMotion.springCurve,
+      transform: Matrix4.translationValues(0, liftY, 0),
       padding: padding,
       decoration: BoxDecoration(
         color: resolvedBg,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: borderColor, width: 1),
-        boxShadow: elevated || (hovered && onTap != null)
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.07),
-                  blurRadius: hovered ? 16 : 8,
-                  offset: Offset(0, hovered ? 5 : 2),
-                ),
-              ]
-            : null,
+        boxShadow: theme.archivalShadow(
+          hovered: hovered && interactive,
+          elevated: elevated,
+        ),
       ),
       child: child,
+    );
+
+    if (!interactive || disableAnim) return box;
+    return AnimatedScale(
+      scale: pressScale,
+      duration: pressed ? FluentMotion.micro : FluentMotion.fast,
+      curve: pressed ? FluentMotion.softCurve : FluentMotion.springCurve,
+      child: box,
     );
   }
 
@@ -148,20 +163,17 @@ class FluentAcrylicPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final isDark = theme.isDark;
-    final resolvedTint =
-        tint ?? (isDark ? const Color(0xFF232323) : const Color(0xFFF6F6F6));
-    final border = Border.all(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.09)
-          : Colors.black.withValues(alpha: 0.07),
-    );
+    final resolvedTint = tint ?? theme.surfaceOverlay;
+    final border = Border.all(color: theme.surfaceStroke);
     if (!enableBlur || fluentAnimationsDisabled(context)) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: resolvedTint.withValues(alpha: isDark ? 0.90 : 0.94),
+            color: tint != null
+                ? resolvedTint.withValues(alpha: isDark ? 0.90 : 0.94)
+                : theme.surfaceOverlay,
             borderRadius: BorderRadius.circular(radius),
             border: border,
           ),
@@ -442,7 +454,224 @@ class FluentSegmentItem<T> {
   });
 }
 
-/// Fluent 2 分段控制器（单选语义，恒定 1px 描边避免切换抖动）。
+/// Campfire 阻尼弹簧滑动胶囊底轨：根据当前选中项索引测量精确位置，
+/// 使用 [SpringSimulation] 驱动悬浮高亮胶囊在各选项间带微过冲顺滑滑动；
+/// 流畅模式或无障碍减少动画开启时瞬时落位，零 Ticker 开销。
+class CampfireSlidingPillTrack extends StatefulWidget {
+  final int selectedIndex;
+  final List<Widget> children;
+  final double outerRadius;
+  final double pillRadius;
+  final EdgeInsetsGeometry padding;
+
+  const CampfireSlidingPillTrack({
+    super.key,
+    required this.selectedIndex,
+    required this.children,
+    this.outerRadius = 7,
+    this.pillRadius = 5,
+    this.padding = const EdgeInsets.all(3),
+  });
+
+  @override
+  State<CampfireSlidingPillTrack> createState() =>
+      _CampfireSlidingPillTrackState();
+}
+
+class _CampfireSlidingPillTrackState extends State<CampfireSlidingPillTrack>
+    with TickerProviderStateMixin {
+  final GlobalKey _stackKey = GlobalKey();
+  late List<GlobalKey> _itemKeys =
+      List.generate(widget.children.length, (_) => GlobalKey());
+
+  AnimationController? _leftCtrl;
+  AnimationController? _widthCtrl;
+  double? _pillLeft;
+  double? _pillWidth;
+  double? _pillHeight;
+  bool _hasMeasured = false;
+
+  void _ensureControllers(double left, double width) {
+    _leftCtrl ??= AnimationController.unbounded(vsync: this, value: left);
+    _widthCtrl ??= AnimationController.unbounded(vsync: this, value: width);
+  }
+
+  void _syncKeyCount() {
+    if (_itemKeys.length != widget.children.length) {
+      _itemKeys = List.generate(widget.children.length, (_) => GlobalKey());
+      _hasMeasured = false;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleMeasure(animate: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant CampfireSlidingPillTrack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncKeyCount();
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      _scheduleMeasure(animate: true);
+    } else if (oldWidget.children.length != widget.children.length) {
+      _scheduleMeasure(animate: false);
+    }
+  }
+
+  void _scheduleMeasure({required bool animate}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _measureAndMove(animate: animate);
+    });
+  }
+
+  void _measureAndMove({required bool animate}) {
+    final idx = widget.selectedIndex;
+    if (idx < 0 || idx >= _itemKeys.length) return;
+    final stackBox =
+        _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final itemBox =
+        _itemKeys[idx].currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox == null ||
+        itemBox == null ||
+        !stackBox.attached ||
+        !itemBox.attached ||
+        !stackBox.hasSize ||
+        !itemBox.hasSize) {
+      return;
+    }
+
+    final offset = itemBox.localToGlobal(Offset.zero, ancestor: stackBox);
+    final targetLeft = offset.dx;
+    final targetWidth = itemBox.size.width;
+    final targetHeight = itemBox.size.height;
+    final disableAnim = fluentAnimationsDisabled(context);
+
+    if (!_hasMeasured || !animate || disableAnim) {
+      _leftCtrl?.stop();
+      _widthCtrl?.stop();
+      _leftCtrl?.value = targetLeft;
+      _widthCtrl?.value = targetWidth;
+      setState(() {
+        _pillLeft = targetLeft;
+        _pillWidth = targetWidth;
+        _pillHeight = targetHeight;
+        _hasMeasured = true;
+      });
+      return;
+    }
+
+    final startLeft = _leftCtrl?.value ?? _pillLeft ?? targetLeft;
+    final startWidth = _widthCtrl?.value ?? _pillWidth ?? targetWidth;
+    _ensureControllers(startLeft, startWidth);
+
+    final leftVel = _leftCtrl!.velocity;
+    final widthVel = _widthCtrl!.velocity;
+
+    _pillLeft = targetLeft;
+    _pillWidth = targetWidth;
+    _pillHeight = targetHeight;
+
+    _leftCtrl!.animateWith(
+      SpringSimulation(
+        FluentMotion.pillSpring,
+        startLeft,
+        targetLeft,
+        leftVel,
+        tolerance: const Tolerance(distance: 0.2, velocity: 0.2),
+      ),
+    );
+    _widthCtrl!.animateWith(
+      SpringSimulation(
+        FluentMotion.pillSpring,
+        startWidth,
+        targetWidth,
+        widthVel,
+        tolerance: const Tolerance(distance: 0.2, velocity: 0.2),
+      ),
+    );
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _leftCtrl?.dispose();
+    _widthCtrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = FluentTheme.of(context);
+    final disableAnim = fluentAnimationsDisabled(context);
+
+    Widget buildPill(double left, double width, double height) {
+      return Positioned(
+        left: left,
+        top: 0,
+        width: width,
+        height: height,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.surfaceSegmentActive,
+              borderRadius: BorderRadius.circular(widget.pillRadius),
+              border: Border.all(color: theme.surfaceStroke, width: 1),
+              boxShadow: theme.archivalShadow(elevated: true),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final hasPill = _pillLeft != null &&
+        _pillWidth != null &&
+        _pillHeight != null &&
+        _pillWidth! > 0 &&
+        _pillHeight! > 0;
+
+    return Container(
+      padding: widget.padding,
+      decoration: BoxDecoration(
+        color: theme.surfaceRecessed,
+        borderRadius: BorderRadius.circular(widget.outerRadius),
+        border: Border.all(color: theme.surfaceStroke),
+      ),
+      child: Stack(
+        key: _stackKey,
+        clipBehavior: Clip.none,
+        children: [
+          if (hasPill)
+            if (disableAnim || _leftCtrl == null || _widthCtrl == null)
+              buildPill(_pillLeft!, _pillWidth!, _pillHeight!)
+            else
+              AnimatedBuilder(
+                animation: Listenable.merge([_leftCtrl!, _widthCtrl!]),
+                builder: (context, _) => buildPill(
+                  _leftCtrl!.value,
+                  _widthCtrl!.value.clamp(0.0, double.infinity),
+                  _pillHeight!,
+                ),
+              ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < widget.children.length; i++)
+                KeyedSubtree(
+                  key: _itemKeys[i],
+                  child: widget.children[i],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fluent 2 分段控制器（单选语义 + Campfire 弹簧滑动胶囊指示器）。
 class FluentSegmentedControl<T> extends StatelessWidget {
   final List<FluentSegmentItem<T>> items;
   final T selected;
@@ -463,31 +692,25 @@ class FluentSegmentedControl<T> extends StatelessWidget {
     final isDark = theme.isDark;
     final accent = theme.accentInk;
     final disableAnim = fluentAnimationsDisabled(context);
+    final selectedIndex = items.indexWhere((i) => i.value == selected);
 
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: theme.resources.controlFillColorSecondary,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: theme.surfaceStroke),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final item in items) ...[
-            _SegmentButton<T>(
-              key: item.key,
-              item: item,
-              selected: item.value == selected,
-              compact: compact,
-              accent: accent,
-              isDark: isDark,
-              disableAnim: disableAnim,
-              onPressed: () => onChanged(item.value),
-            ),
-          ],
-        ],
-      ),
+    return CampfireSlidingPillTrack(
+      selectedIndex: selectedIndex,
+      outerRadius: 7,
+      pillRadius: 5,
+      children: [
+        for (final item in items)
+          _SegmentButton<T>(
+            key: item.key,
+            item: item,
+            selected: item.value == selected,
+            compact: compact,
+            accent: accent,
+            isDark: isDark,
+            disableAnim: disableAnim,
+            onPressed: () => onChanged(item.value),
+          ),
+      ],
     );
   }
 }
@@ -524,15 +747,12 @@ class _SegmentButton<T> extends StatelessWidget {
         onPressed: onPressed,
         builder: (context, states) {
           final bg = selected
-              ? (isDark ? const Color(0xFF383838) : const Color(0xFFFFFFFF))
+              ? Colors.transparent
               : states.isPressed
                   ? theme.subtlePressed
                   : states.isHovered
                       ? theme.subtleHover
                       : Colors.transparent;
-          final borderColor = selected
-              ? theme.surfaceStroke
-              : Colors.transparent;
           final fg = selected
               ? theme.textPrimary
               : states.isHovered
@@ -544,7 +764,7 @@ class _SegmentButton<T> extends StatelessWidget {
             renderOutside: false,
             child: AnimatedContainer(
               duration: disableAnim ? Duration.zero : FluentMotion.fast,
-              curve: FluentMotion.enterCurve,
+              curve: FluentMotion.softCurve,
               padding: EdgeInsets.symmetric(
                 horizontal: compact ? 10 : 12,
                 vertical: compact ? 5 : 6,
@@ -552,17 +772,7 @@ class _SegmentButton<T> extends StatelessWidget {
               decoration: BoxDecoration(
                 color: bg,
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: borderColor, width: 1),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: Colors.black
-                              .withValues(alpha: isDark ? 0.24 : 0.06),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ]
-                    : null,
+                border: Border.all(color: Colors.transparent, width: 1),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -616,16 +826,13 @@ class FluentCardSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    final isDark = theme.isDark;
     final disableAnim = fluentAnimationsDisabled(context);
 
     final box = Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.06)
-            : Colors.black.withValues(alpha: 0.05),
+        color: theme.skeletonBase,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: theme.surfaceStroke),
       ),
@@ -633,9 +840,7 @@ class FluentCardSkeleton extends StatelessWidget {
 
     return box.fluentShimmer(
       disable: disableAnim,
-      highlightColor: isDark
-          ? Colors.white.withValues(alpha: 0.08)
-          : Colors.white.withValues(alpha: 0.55),
+      highlightColor: theme.skeletonHighlight,
     );
   }
 }
@@ -797,8 +1002,7 @@ class FluentStatusPill extends StatelessWidget {
     return switch (s) {
       PlayStatus.wish => theme.accentInk,
       PlayStatus.playing => theme.successInk,
-      PlayStatus.played =>
-        isDark ? const Color(0xFF60CDFF) : const Color(0xFF0078D4),
+      PlayStatus.played => theme.infoInk,
       PlayStatus.onHold => theme.warningInk,
       PlayStatus.dropped => theme.dangerInk,
       null => theme.accentInk,
@@ -840,7 +1044,7 @@ class FluentR18ScoreRow extends StatelessWidget {
           FluentBadge(
             icon: FluentIcons.star_16_filled,
             text: voteText != null && voteText!.isNotEmpty
-                ? '$scoreText · $voteText'
+                ? '$scoreText ($voteText)'
                 : scoreText!,
             foreground: accent,
             background: accent.withValues(alpha: theme.isDark ? 0.18 : 0.12),
@@ -935,12 +1139,11 @@ class _FluentCoverImageState extends ConsumerState<FluentCoverImage> {
     final mode = widget.nsfw ? ref.watch(nsfwModeProvider) : 'show';
     final blurSigma = widget.nsfw ? ref.watch(nsfwBlurProvider) : 0.0;
     final theme = FluentTheme.of(context);
-    final isDark = theme.isDark;
 
     Widget buildPlaceholder() => Container(
           width: widget.width,
           height: widget.height,
-          color: isDark ? const Color(0xFF282828) : const Color(0xFFEBEBEB),
+          color: theme.mediaPlaceholderBg,
           child: Center(
             child: Icon(
               FluentIcons.image_24_regular,
@@ -1014,16 +1217,16 @@ class _FluentCoverImageState extends ConsumerState<FluentCoverImage> {
           if (applyBlur || hideAsPlaceholder)
             Positioned.fill(
               child: Container(
-                color: Colors.black.withValues(alpha: 0.28),
+                color: theme.mediaMaskScrim,
                 padding: const EdgeInsets.all(4),
                 alignment: Alignment.center,
-                child: const FittedBox(
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: FluentBadge(
                     icon: FluentIcons.eye_off_16_regular,
                     text: 'R18 已遮罩',
-                    foreground: Colors.white,
-                    background: Color(0xAA1F1F1F),
+                    foreground: theme.mediaBadgeFg,
+                    background: theme.mediaBadgeBg,
                   ),
                 ),
               ),
@@ -1048,6 +1251,7 @@ class FluentSectionHeader extends StatelessWidget {
   final String? subtitle;
   final IconData? icon;
   final Widget? trailing;
+  final bool topRule;
 
   const FluentSectionHeader({
     super.key,
@@ -1055,12 +1259,13 @@ class FluentSectionHeader extends StatelessWidget {
     this.subtitle,
     this.icon,
     this.trailing,
+    this.topRule = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    return Row(
+    final row = Row(
       children: [
         if (icon != null) ...[
           Icon(
@@ -1092,6 +1297,16 @@ class FluentSectionHeader extends StatelessWidget {
           const SizedBox(width: 8),
           trailing!,
         ],
+      ],
+    );
+    if (!topRule) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(height: 1, color: theme.dividerHairline),
+        const SizedBox(height: 14),
+        row,
       ],
     );
   }

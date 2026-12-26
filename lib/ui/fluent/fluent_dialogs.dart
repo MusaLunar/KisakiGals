@@ -24,12 +24,9 @@ Future<bool> showFluentConfirmDialog(
     barrierDismissible: barrierDismissible,
     builder: (ctx) {
       final theme = FluentTheme.of(ctx);
-      final isDark = theme.isDark;
       final dangerNormal = theme.dangerFill;
-      final dangerHover =
-          isDark ? const Color(0xFFD63B2C) : const Color(0xFFB52B2F);
-      final dangerPress =
-          isDark ? const Color(0xFFAC2316) : const Color(0xFF962024);
+      final dangerHover = theme.dangerHover;
+      final dangerPress = theme.dangerPress;
 
       return ContentDialog(
         title: Text(title),

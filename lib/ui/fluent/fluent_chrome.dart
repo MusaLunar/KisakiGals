@@ -90,9 +90,9 @@ class _CaptionButton extends StatelessWidget {
             final Color fg;
             if (isClose) {
               hoverBg = pressed
-                  ? const Color(0xFFB32719)
+                  ? theme.closeButtonPress
                   : (hovered || focused)
-                      ? const Color(0xFFC42B1C)
+                      ? theme.closeButtonHover
                       : Colors.transparent;
               fg = (hovered || pressed || focused) ? Colors.white : idleFg;
             } else {
@@ -194,9 +194,7 @@ class _FluentSubpageTitleBarState extends State<FluentSubpageTitleBar>
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    final barBg = theme.isDark
-        ? const Color(0xB8202020)
-        : const Color(0xC8F3F3F3);
+    final barBg = theme.titleBarSurface;
 
     return Container(
       height: 48,

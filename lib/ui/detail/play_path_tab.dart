@@ -76,9 +76,9 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
 
   String _hotkeyBannerText() {
     if (_hotkeyDisabled) {
-      return '全局自动截屏快捷键已关闭，仍可手动导入截图与笔记';
+      return '截图快捷键已关闭，可手动导入截图';
     }
-    return '游戏中按下自动截屏并将画面归档至下方时间线';
+    return '游戏内截图快捷键';
   }
 
   String _resolveNodeImage(PlayPathNode node) {
@@ -134,7 +134,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
     final img = _pendingImage;
 
     if (note == null && (img == null || img.isEmpty)) {
-      showNotice('请输入游玩记录内容或先导入截图', error: true);
+      showNotice('请填写笔记或导入截图', error: true);
       return;
     }
 
@@ -168,10 +168,10 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
           _submitting = false;
         });
       }
-      showNotice('已添加游玩节点');
+      showNotice('已添加记录');
     } catch (e) {
       if (mounted) setState(() => _submitting = false);
-      showNotice('添加节点失败: $e', error: true);
+      showNotice('添加记录失败：$e', error: true);
     }
   }
 
@@ -188,7 +188,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
             const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
               final text = editCtrl.text.trim();
               if (!hasImage && text.isEmpty) {
-                showNotice('纯文本节点内容不能为空', error: true);
+                showNotice('没有截图时，笔记不能为空', error: true);
                 return;
               }
               Navigator.of(ctx).pop(editCtrl.text);
@@ -196,15 +196,15 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
           },
           child: ContentDialog(
             constraints: const BoxConstraints(maxWidth: 460),
-            title: const Text('编辑游玩节点'),
+            title: const Text('编辑游玩记录'),
             content: InfoLabel(
-              label: '节点笔记（Ctrl+Enter 保存）',
+              label: '笔记（Ctrl+Enter 保存）',
               child: TextBox(
                 controller: editCtrl,
                 autofocus: true,
                 minLines: 3,
                 maxLines: 6,
-                placeholder: '填写路线分支或通关备忘…',
+                placeholder: '输入笔记',
               ),
             ),
             actions: [
@@ -216,7 +216,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
                 onPressed: () {
                   final text = editCtrl.text.trim();
                   if (!hasImage && text.isEmpty) {
-                    showNotice('纯文本节点内容不能为空', error: true);
+                    showNotice('没有截图时，笔记不能为空', error: true);
                     return;
                   }
                   Navigator.of(ctx).pop(editCtrl.text);
@@ -255,7 +255,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
         ref.invalidate(playPathProvider(gameId));
         ref.read(playPathVersionProvider.notifier).state++;
       }
-      showNotice('已更新游玩节点');
+      showNotice('已更新记录');
     } catch (e) {
       showNotice('更新失败: $e', error: true);
     }
@@ -267,8 +267,8 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
 
     final confirmed = await showFluentConfirmDialog(
       context,
-      title: '删除游玩路径节点',
-      content: '确定删除这条游玩路径记录吗？此操作无法撤销。',
+      title: '删除游玩记录',
+      content: '确定删除这条记录吗？此操作无法撤销。',
       confirmLabel: '删除',
       destructive: true,
     );
@@ -288,7 +288,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
         ref.invalidate(playPathProvider(gameId));
         ref.read(playPathVersionProvider.notifier).state++;
       }
-      showNotice('已删除游玩节点');
+      showNotice('已删除记录');
     } catch (e) {
       showNotice('删除失败: $e', error: true);
     }
@@ -343,11 +343,6 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                const FluentBadge(
-                  text: '自动归档',
-                  icon: FluentIcons.keyboard_16_regular,
-                ),
               ],
             ],
           ),
@@ -365,7 +360,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
               children: [
                 TextBox(
                   controller: _noteCtrl,
-                  placeholder: '记录当前路线分支、攻略线索或实时感想…（Ctrl+Enter 快速添加）',
+                  placeholder: '输入笔记（Ctrl+Enter 添加）',
                   minLines: 2,
                   maxLines: 4,
                 ),
@@ -449,10 +444,9 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
                             mainAxisSize: MainAxisSize.min,
                             children: _submitting
                                 ? const [
-                                    SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: ProgressRing(strokeWidth: 2),
+                                    FluentArchivalLoader(
+                                      size: 13,
+                                      strokeWidth: 1.8,
                                     ),
                                     SizedBox(width: 6),
                                     Text('提交中…'),
@@ -460,7 +454,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
                                 : const [
                                     Icon(FluentIcons.add_16_regular, size: 15),
                                     SizedBox(width: 6),
-                                    Text('添加节点'),
+                                    Text('添加记录'),
                                   ],
                           ),
                         );
@@ -481,7 +475,6 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
           error: (_, __) => FluentEmptyState(
             icon: FluentIcons.error_circle_24_regular,
             title: '加载游玩路径失败',
-            message: '读取本地节点记录时出错',
             action: gameId == null
                 ? null
                 : Button(
@@ -493,8 +486,7 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
             if (nodes.isEmpty) {
               return const FluentEmptyState(
                 icon: FluentIcons.timeline_24_regular,
-                title: '尚未记录游玩路径',
-                message: '在游戏中按下截屏热键，或使用上方编辑器记录第一条分支与截图。',
+                title: '暂无截图或笔记',
               );
             }
             return Column(
@@ -622,7 +614,7 @@ class _TimelineNodeRow extends StatelessWidget {
                         ],
                         const Spacer(),
                         Tooltip(
-                          message: '编辑节点笔记',
+                          message: '编辑笔记',
                           child: IconButton(
                             key: ValueKey('playpath-edit-${node.id}'),
                             icon: const Icon(
@@ -634,7 +626,7 @@ class _TimelineNodeRow extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Tooltip(
-                          message: '删除此节点',
+                          message: '删除记录',
                           child: IconButton(
                             key: ValueKey('playpath-delete-${node.id}'),
                             icon: Icon(

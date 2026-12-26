@@ -190,9 +190,12 @@ void main() {
     );
     expect(lightAzure.brightness, Brightness.light);
     expect(lightAzure.accentColor.normal, kDefaultWin11Azure);
-    expect(lightAzure.scaffoldBackgroundColor, Colors.transparent);
-    expect(lightAzure.micaBackgroundColor, const Color(0xFFF3F3F3));
-    expect(lightAzure.cardColor, const Color(0xFFFBFBFB));
+    expect(
+      lightAzure.scaffoldBackgroundColor,
+      archivalBackdropOverlay(false, forPane: false),
+    );
+    expect(lightAzure.micaBackgroundColor, neutralWindowBackground(false));
+    expect(lightAzure.cardColor, const Color(0xFFFFFFFF));
 
     // Dark Theme with Sakura preset
     final darkSakura = buildFluentTheme(
@@ -203,9 +206,12 @@ void main() {
     );
     expect(darkSakura.brightness, Brightness.dark);
     expect(darkSakura.accentColor.normal, kSakuraAccent);
-    expect(darkSakura.scaffoldBackgroundColor, Colors.transparent);
-    expect(darkSakura.micaBackgroundColor, const Color(0xFF202020));
-    expect(darkSakura.cardColor, const Color(0xFF2B2B2B));
+    expect(
+      darkSakura.scaffoldBackgroundColor,
+      archivalBackdropOverlay(true, forPane: false),
+    );
+    expect(darkSakura.micaBackgroundColor, neutralWindowBackground(true));
+    expect(darkSakura.cardColor, const Color(0xFF1C1F24));
 
     // Dark Theme with Lavender preset
     final darkLavender = buildFluentTheme(
@@ -215,7 +221,10 @@ void main() {
       backdrop: BackdropEffectPref.acrylic,
     );
     expect(darkLavender.accentColor.normal, kLavenderAccent);
-    expect(darkLavender.scaffoldBackgroundColor, Colors.transparent);
+    expect(
+      darkLavender.scaffoldBackgroundColor,
+      archivalBackdropOverlay(true, forPane: false),
+    );
 
     // System Accent Preset
     final sysTheme = buildFluentTheme(
@@ -242,7 +251,7 @@ void main() {
       systemAccent: customAccent,
       backdrop: BackdropEffectPref.solid,
     );
-    expect(solidLight.scaffoldBackgroundColor, const Color(0xFFF3F3F3));
+    expect(solidLight.scaffoldBackgroundColor, neutralWindowBackground(false));
 
     final solidDark = buildFluentTheme(
       brightness: Brightness.dark,
@@ -250,7 +259,7 @@ void main() {
       systemAccent: customAccent,
       backdrop: BackdropEffectPref.solid,
     );
-    expect(solidDark.scaffoldBackgroundColor, const Color(0xFF202020));
+    expect(solidDark.scaffoldBackgroundColor, neutralWindowBackground(true));
 
     // AccentColor swatch contains all shades
     final swatch = buildFluentAccentSwatch(customAccent);

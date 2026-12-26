@@ -13,11 +13,20 @@ class SettingsStore {
 
   SettingsStore(this.db);
 
-  Future<void> _load() async {
-    if (_cache.isNotEmpty) return;
-    final rows = await db.query('settings');
-    for (final r in rows) {
-      _cache[r['key'] as String] = (r['value'] ?? '') as String;
+  Future<void>? _loading;
+
+  // 空设置表也是有效结果。并发首读共用一次查询，失败后允许重试。
+  Future<void> _load() => _loading ??= _readSettings();
+
+  Future<void> _readSettings() async {
+    try {
+      final rows = await db.query('settings');
+      for (final r in rows) {
+        _cache[r['key'] as String] = (r['value'] ?? '') as String;
+      }
+    } catch (_) {
+      _loading = null;
+      rethrow;
     }
   }
 
@@ -29,8 +38,7 @@ class SettingsStore {
   Future<void> setString(String key, String value) async {
     await _load();
     _cache[key] = value;
-    await db.insert(
-        'settings', {'key': key, 'value': value},
+    await db.insert('settings', {'key': key, 'value': value},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -71,6 +79,11 @@ class SettingsStore {
   static const kCloseBehavior = 'system.close'; // exit/minimize_tray
   /// 游戏退出后主程序自动获取焦点 / 恢复前台（true=自动恢复前台，默认 true）
   static const kFocusOnGameExit = 'system.focus_on_game_exit';
+
+  /// 取消游戏置顶持续守护：false=默认仅启动时取消一次，true=游玩期间每 2 秒防游戏重新抢置顶
+  static const kKeepDisableTopmost = 'launch.keep_disable_topmost';
+
+  static String disableTopmostKey(int gameId) => 'game.disable_topmost_$gameId';
   static const kNsfwMode = 'nsfw.mode'; // blur/placeholder/show
   static const kEnabledSources = 'sources.enabled';
   static const kDataDir = 'data.dir';
@@ -133,8 +146,8 @@ class SettingsStore {
   /// 自定义插件聚合索引 URL（留空使用官方聚合仓库 index.json）
   static const kPluginRegistryUrl = 'plugin.registry_url';
 
-  Future<AccentPreset> accentPreset() async =>
-      AccentPreset.fromId(await getString(kAccentPreset, AccentPreset.system.id));
+  Future<AccentPreset> accentPreset() async => AccentPreset.fromId(
+      await getString(kAccentPreset, AccentPreset.system.id));
 
   Future<BackdropEffectPref> backdropEffect() async =>
       BackdropEffectPref.fromId(
@@ -143,9 +156,18 @@ class SettingsStore {
 
   Future<ThemeModePref> themeMode() async {
     final s = await getString(kThemeMode, 'system');
-    return ThemeModePref.values.firstWhere((e) => e.id == s,
-        orElse: () => ThemeModePref.system);
+    return ThemeModePref.values
+        .firstWhere((e) => e.id == s, orElse: () => ThemeModePref.system);
   }
+
+  Future<bool> disableTopmostForGame(int gameId) =>
+      getBool(disableTopmostKey(gameId), def: false);
+
+  Future<void> setDisableTopmostForGame(int gameId, bool value) =>
+      setBool(disableTopmostKey(gameId), value);
+
+  Future<bool> keepDisableTopmost() =>
+      getBool(kKeepDisableTopmost, def: false);
 
   Future<TimeTrackingMode> trackingMode() async {
     final s = await getString(kTrackingMode, 'foreground');
@@ -168,6 +190,20 @@ extension ThemeModePrefId on ThemeModePref {
 class AccountStore {
   final Database db;
   AccountStore(this.db);
+
+  Future<Map<String, String>> tokens(List<String> platforms) async {
+    if (platforms.isEmpty) return {};
+    final params = List.filled(platforms.length, '?').join(',');
+    final rows = await db.query('accounts',
+        columns: ['platform', 'token'],
+        where: 'platform IN ($params)',
+        whereArgs: platforms);
+    return {
+      for (final name in platforms) name: '',
+      for (final row in rows)
+        row['platform'] as String: (row['token'] ?? '') as String,
+    };
+  }
 
   Future<String?> token(String platform) async {
     final rows = await db.query('accounts',
@@ -235,4 +271,3 @@ enum BackdropEffectPref {
         orElse: () => BackdropEffectPref.mica,
       );
 }
-

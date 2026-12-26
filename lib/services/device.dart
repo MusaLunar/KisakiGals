@@ -9,6 +9,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
@@ -23,13 +24,18 @@ class DeviceInfo {
 
 /// 当前设备标识（缓存）。
 class DeviceIdentity {
-  static DeviceInfo? _cached;
+  static Future<DeviceInfo>? _pending;
 
-  static Future<DeviceInfo> current(SettingsStore settings) async {
-    if (_cached != null) return _cached!;
+  static Future<DeviceInfo> current(SettingsStore settings) =>
+      _pending ??= _read(settings).onError((Object error, StackTrace trace) {
+        _pending = null;
+        Error.throwWithStackTrace(error, trace);
+      });
+
+  static Future<DeviceInfo> _read(SettingsStore settings) async {
     var id = '';
     try {
-      final r = Process.runSync('reg', [
+      final r = await Process.run('reg', [
         'query',
         r'HKLM\SOFTWARE\Microsoft\Cryptography',
         '/v',
@@ -50,8 +56,7 @@ class DeviceIdentity {
       }
     }
     final name = Platform.localHostname;
-    _cached = DeviceInfo(id, name);
-    return _cached!;
+    return DeviceInfo(id, name);
   }
 }
 
@@ -102,8 +107,11 @@ class PathRelocator {
   }
 
   /// 计算相对已知根的路径（找不到匹配根则返回空）。
-  Future<String> relativeFor(String path) async {
-    for (final root in await roots()) {
+  Future<String> relativeFor(String path) async =>
+      _relative(path, await roots());
+
+  String _relative(String path, List<String> roots) {
+    for (final root in roots) {
       if (path.toLowerCase().startsWith(root.toLowerCase())) {
         final rel = p.relative(path, from: root);
         if (!rel.startsWith('..')) return rel;
@@ -126,35 +134,62 @@ class PathRelocator {
 
   /// 重定位所有「可执行文件已不存在」的游戏。返回结果供 UI 提示。
   Future<RelocateResult> relocateMissing() async {
-    final games = await repo.allGames();
+    final store = repo;
+    final games = store is GameLocationStore
+        ? await store.gamesForRelocation()
+        : await store.allGames();
+    if (games.isEmpty) return const RelocateResult([], []);
     final rootsList = await roots();
-    final info = await DeviceIdentity.current(settings);
+    final changes = await _scanLocations(games, rootsList);
     final relocated = <String>[];
     final missing = <String>[];
 
-    for (final g in games) {
-      if (g.exePath.isEmpty) continue;
-      if (File(g.exePath).existsSync()) continue;
-
-      final found = _resolve(g, rootsList);
+    for (final (index, found) in changes) {
+      final g = games[index];
       if (found == null) {
         missing.add(g.displayName);
         continue;
       }
+      final previous = g.exePath;
       g.directory = found.$1;
       g.exePath = found.$2;
-      g.deviceId = info.id;
+      g.deviceId = (await DeviceIdentity.current(settings)).id;
       g.dirName = p.basename(found.$1);
-      g.relPath = await relativeFor(found.$1);
-      await repo.updateGame(g);
+      g.relPath = _relative(found.$1, rootsList);
+      if (store is GameLocationStore) {
+        if (!await store.updateLocation(g, previous)) continue;
+      } else {
+        await store.updateGame(g);
+      }
       relocated.add(g.displayName);
     }
     return RelocateResult(relocated, missing);
   }
+}
+
+// 在后台隔离区检查磁盘。库根按需扫描一次，结果不跨任务复用。
+Future<List<(int, (String, String)?)>> _scanLocations(
+        List<Game> games, List<String> roots) =>
+    Isolate.run(() {
+      final scanner = _DirectorySearch(roots);
+      final changes = <(int, (String, String)?)>[];
+      for (var i = 0; i < games.length; i++) {
+        final g = games[i];
+        if (g.exePath.isNotEmpty && !File(g.exePath).existsSync()) {
+          changes.add((i, scanner._resolve(g)));
+        }
+      }
+      return changes;
+    });
+
+class _DirectorySearch {
+  final List<String> rootsList;
+  final _indexes = <String, Map<String, List<String>>>{};
+  _DirectorySearch(this.rootsList);
 
   /// 定位策略：① 相对路径 + 已知根 ② 按目录名在已知根下搜索（≤3 层）
   /// ③ 按 exe 文件名在已知根下搜索。
-  (String, String)? _resolve(Game g, List<String> rootsList) {
+  (String, String)? _resolve(Game g) {
     final exeName = p.basename(g.exePath);
     final dirName = g.dirName.isNotEmpty
         ? g.dirName
@@ -171,36 +206,42 @@ class PathRelocator {
     // ②③ 按目录名 / exe 名搜索
     if (dirName.isEmpty && exeName.isEmpty) return null;
     for (final root in rootsList) {
-      final hit = _searchUnder(p.normalize(root), dirName, exeName, 0);
-      if (hit != null) return hit;
+      if (dirName.isEmpty) continue;
+      final names =
+          _indexes.putIfAbsent(root, () => _indexRoot(p.normalize(root)));
+      for (final dir in names[dirName.toLowerCase()] ?? const <String>[]) {
+        final exe = p.join(dir, exeName);
+        if (File(exe).existsSync()) return (dir, exe);
+        final alt = _pickExe(dir);
+        if (alt.isNotEmpty) return (dir, alt);
+      }
     }
     return null;
   }
 
-  (String, String)? _searchUnder(
-      String dir, String dirName, String exeName, int depth) {
-    if (depth > 3) return null;
-    final d = Directory(dir);
-    if (!d.existsSync()) return null;
-    if (dirName.isNotEmpty && p.basename(dir).toLowerCase() == dirName.toLowerCase()) {
-      final exe = p.join(dir, exeName);
-      if (File(exe).existsSync()) return (dir, exe);
-      // 目录名匹配但 exe 名变了：尝试目录内同名或唯一 exe
-      final alt = _pickExe(dir);
-      if (alt.isNotEmpty) return (dir, alt);
-    }
-    try {
-      for (final e in d.listSync(followLinks: false)) {
-        if (e is! Directory) continue;
-        final name = p.basename(e.path);
-        if (name.startsWith('.') || name == 'Windows' || name == r'$Recycle.Bin') {
-          continue;
+  Map<String, List<String>> _indexRoot(String root) {
+    final names = <String, List<String>>{};
+    void visit(String dir, int depth) {
+      (names[p.basename(dir).toLowerCase()] ??= []).add(dir);
+      if (depth >= 3) return;
+      try {
+        for (final child in Directory(dir).listSync(followLinks: false)) {
+          if (child is! Directory) continue;
+          final name = p.basename(child.path);
+          if (name.startsWith('.') ||
+              name == 'Windows' ||
+              name == r'$Recycle.Bin') {
+            continue;
+          }
+          visit(child.path, depth + 1);
         }
-        final hit = _searchUnder(e.path, dirName, exeName, depth + 1);
-        if (hit != null) return hit;
+      } on FileSystemException {
+        // 跳过不可访问的子目录，保留其他已找到的候选。
       }
-    } catch (_) {}
-    return null;
+    }
+
+    visit(root, 0);
+    return names;
   }
 
   String _pickExe(String dir) {
@@ -220,4 +261,10 @@ class PathRelocator {
 abstract class GameRepositoryLike {
   Future<List<Game>> allGames();
   Future<void> updateGame(Game g);
+}
+
+/// SQLite 仓储可仅查询和条件更新路径，后台扫描不会覆盖编辑页的其他字段。
+abstract interface class GameLocationStore implements GameRepositoryLike {
+  Future<List<Game>> gamesForRelocation();
+  Future<bool> updateLocation(Game game, String previousExe);
 }

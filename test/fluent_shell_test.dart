@@ -252,10 +252,12 @@ void main() {
     expect(container.read(tabIndexProvider), Tabs.library);
     expect(find.byType(LibraryPage), findsOneWidget);
 
+    final version = container.read(libraryVersionProvider);
     await tester.enterText(find.byType(AutoSuggestBox<Game>), 'Key');
     await tester.pump(const Duration(milliseconds: 220));
     await tester.pumpAndSettle();
     expect(container.read(libraryFilterProvider).query, 'Key');
+    expect(container.read(libraryVersionProvider), version);
 
     // Leaving Library clears transient TitleBar text without wiping libraryFilterProvider.query,
     // and AutoSuggestBox search still works from Settings

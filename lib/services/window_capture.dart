@@ -51,6 +51,14 @@ final _releaseDC = _user32.lookupFunction<
     int Function(Pointer<Void>, Pointer<Void>)>('ReleaseDC');
 final _getAsyncKeyState = _user32.lookupFunction<Int16 Function(Int32),
     int Function(int)>('GetAsyncKeyState');
+final _getWindowLongPtrW = _user32.lookupFunction<
+    IntPtr Function(Pointer<Void>, Int32),
+    int Function(Pointer<Void>, int)>('GetWindowLongPtrW');
+final _setWindowPos = _user32.lookupFunction<
+    Int32 Function(Pointer<Void>, Pointer<Void>, Int32, Int32, Int32, Int32,
+        Uint32),
+    int Function(Pointer<Void>, Pointer<Void>, int, int, int, int,
+        int)>('SetWindowPos');
 
 final _createCompatibleDC = _gdi32.lookupFunction<
     Pointer<Void> Function(Pointer<Void>),
@@ -77,6 +85,16 @@ const int _gwHwndNext = 2;
 const int _pwClientOnly = 1;
 const int _pwRenderFullContent = 2;
 const int _srccopy = 0x00CC0020;
+const int _gwlExStyle = -20;
+const int _wsExTopmost = 0x00000008;
+const int _swpNoSize = 0x0001;
+const int _swpNoMove = 0x0002;
+const int _swpNoActivate = 0x0010;
+const int _swpNoOwnerZOrder = 0x0200;
+
+final Pointer<Void> _hwndNotTopmost = Pointer<Void>.fromAddress(
+  sizeOf<IntPtr>() == 4 ? 0xFFFFFFFE : -2,
+);
 
 final class _RECT extends Struct {
   @Int32()
@@ -189,6 +207,46 @@ class WindowCaptureService {
       guard++;
     }
     return null;
+  }
+
+  /// 安全移除属于 [pids] 的所有可见游戏顶层窗口的 `WS_EX_TOPMOST`（置顶）标志。
+  ///
+  /// 仅调用 `SetWindowPos(..., HWND_NOTOPMOST, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER)`，
+  /// 不强改窗口样式或破坏 DirectX/OpenGL 渲染状态。返回命中的可见窗口数与实际取消置顶的窗口数。
+  static ({int matchedWindows, int clearedWindows}) clearTopmostForPids(
+    Set<int> pids,
+  ) {
+    if (!Platform.isWindows || pids.isEmpty) {
+      return (matchedWindows: 0, clearedWindows: 0);
+    }
+
+    var matched = 0;
+    var cleared = 0;
+    var hwnd = _getTopWindow(nullptr);
+    var guard = 0;
+    while (hwnd != nullptr && guard < 1500) {
+      if (_matchesVisibleGameWindow(hwnd, pids)) {
+        matched++;
+        final exStyle = _getWindowLongPtrW(hwnd, _gwlExStyle);
+        if ((exStyle & _wsExTopmost) != 0) {
+          final ok = _setWindowPos(
+            hwnd,
+            _hwndNotTopmost,
+            0,
+            0,
+            0,
+            0,
+            _swpNoMove | _swpNoSize | _swpNoActivate | _swpNoOwnerZOrder,
+          );
+          if (ok != 0) {
+            cleared++;
+          }
+        }
+      }
+      hwnd = _getWindow(hwnd, _gwHwndNext);
+      guard++;
+    }
+    return (matchedWindows: matched, clearedWindows: cleared);
   }
 
   static int _windowPid(Pointer<Void> hwnd) {

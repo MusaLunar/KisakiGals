@@ -135,7 +135,7 @@ class _WordCloudTag extends StatelessWidget {
         : tag.weight.toStringAsFixed(1);
 
     return Tooltip(
-      message: '${tag.name} · 权重 $weightLabel（点击筛选游戏库）',
+      message: '${tag.name}（权重 $weightLabel，点击筛选游戏库）',
       child: Semantics(
         button: true,
         label: '${tag.name} 权重 $weightLabel',

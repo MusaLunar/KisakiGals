@@ -56,7 +56,8 @@ Future<bool> showEditGameDialog(
     RawDialogRoute<bool>(
       barrierDismissible: false,
       barrierLabel: '关闭编辑弹窗',
-      barrierColor: const Color(0x7A000000),
+      barrierColor: FluentTheme.maybeOf(context)?.dialogBarrierScrim ??
+          Colors.black.withValues(alpha: 0.5),
       pageBuilder: (dialogCtx, _, __) => ensureFluentScope(
         context,
         Center(
@@ -101,7 +102,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
     ('基本信息', FluentIcons.info_16_regular, null),
     ('启动与目录', FluentIcons.play_16_regular, null),
     ('存档与备份', FluentIcons.archive_16_regular, null),
-    ('视觉封面', FluentIcons.image_16_regular, ValueKey('edit-anchor-media')),
+    ('封面与背景', FluentIcons.image_16_regular, ValueKey('edit-anchor-media')),
   ];
 
   final _scrollCtrl = ScrollController();
@@ -435,9 +436,9 @@ class _EditGameDialogState extends State<_EditGameDialog> {
     if (_isDirty) {
       final proceed = await showFluentConfirmDialog(
         context,
-        title: '重新搜刮元信息',
-        content: '搜刮结果将覆盖当前弹窗中的名称、简介、标签与封面。是否继续？',
-        confirmLabel: '继续搜刮',
+        title: '重新刮削',
+        content: '刮削结果将覆盖当前的名称、简介、标签和封面。是否继续？',
+        confirmLabel: '继续刮削',
       );
       if (!proceed || !mounted) return;
     }
@@ -464,7 +465,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
       final discard = await showFluentConfirmDialog(
         context,
         title: '放弃未保存的修改',
-        content: '当前表单有尚未保存的更改，确定放弃并关闭吗？',
+        content: '有未保存的更改，确定放弃并关闭吗？',
         confirmLabel: '放弃修改',
         destructive: true,
       );
@@ -562,7 +563,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                '编辑作品信息 · ${widget.game.displayName}',
+                '编辑游戏 — ${widget.game.displayName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -575,7 +576,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
                 children: [
                   Icon(FluentIcons.search_16_regular, size: 14),
                   SizedBox(width: 6),
-                  Text('重新搜刮'),
+                  Text('重新刮削'),
                 ],
               ),
             ),
@@ -624,7 +625,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
                       key: _sectionKeys[3],
                       initiallyExpanded: true,
                       leading: const Icon(FluentIcons.image_16_regular, size: 16),
-                      header: const Text('视觉封面'),
+                      header: const Text('封面与背景'),
                       content: _buildMediaSection(),
                     ),
                   ],
@@ -644,11 +645,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
                 ? const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: ProgressRing(strokeWidth: 2),
-                      ),
+                      FluentArchivalLoader(size: 13, strokeWidth: 1.8),
                       SizedBox(width: 6),
                       Text('保存中…'),
                     ],
@@ -872,7 +869,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
           label: '作品简介',
           child: TextBox(
             controller: _summaryCtrl,
-            placeholder: '剧情介绍、版本说明或个人备注…',
+            placeholder: '简介或备注',
             minLines: 3,
             maxLines: 6,
           ),
@@ -1060,7 +1057,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
               Expanded(
                 child: TextBox(
                   controller: _saveCtrl,
-                  placeholder: '定位游戏本地存档所在目录，用于一键备份与恢复',
+                  placeholder: '选择存档目录',
                 ),
               ),
               const SizedBox(width: 8),
@@ -1083,7 +1080,7 @@ class _EditGameDialogState extends State<_EditGameDialog> {
                   children: [
                     Icon(FluentIcons.wand_16_regular, size: 14),
                     SizedBox(width: 4),
-                    Text('智能探测'),
+                    Text('自动检测'),
                   ],
                 ),
               ),

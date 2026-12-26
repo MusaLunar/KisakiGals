@@ -57,15 +57,15 @@ const List<_SectionMeta> _kSettingsSections = [
     navLabel: '外观与显示',
     heading: '外观与显示',
     subtitle: '明暗主题、强调色、窗口材质与 R-18 封面显示',
-    keywords: '主题 浅色 深色 系统 强调色 樱粉 紫罗兰 晴空 材质 mica acrylic tabbed solid 封面 nsfw r18 模糊 占位 背景 显示 性能 流畅 卡顿 低配 动效 节能',
+    keywords: '主题 浅色 深色 系统 强调色 低性能 樱粉 紫罗兰 晴空 材质 mica acrylic tabbed solid 封面 nsfw r18 模糊 占位 背景 显示 性能 流畅 卡顿 低配 动效 节能',
   ),
   _SectionMeta(
     index: SettingsSections.launchAndPlay,
     icon: FluentIcons.rocket_20_regular,
     navLabel: '游戏与启动',
     heading: '游戏与启动',
-    subtitle: '启动行为、时长追踪、截图热键与系统托盘行为',
-    keywords: '启动 游戏 时长 追踪 前台 挂机 游玩路径 截图 热键 录制 f12 开机自启 托盘 关闭 退出',
+    subtitle: '启动、置顶控制、计时、截图热键与系统托盘',
+    keywords: '启动 游戏 置顶 取消置顶 持续守护 时长 追踪 计时 快捷键 前台 挂机 游玩路径 截图 热键 录制 f12 开机自启 托盘 关闭 退出',
   ),
   _SectionMeta(
     index: SettingsSections.libraryAndNetwork,
@@ -104,7 +104,7 @@ const List<_SectionMeta> _kSettingsSections = [
     icon: FluentIcons.puzzle_piece_20_regular,
     navLabel: '插件与关于',
     heading: '插件与关于',
-    subtitle: '插件市场在线安装、本地 ZIP 包导入（含 LE 转区插件）与版本更新',
+    subtitle: '插件市场、ZIP 导入、LE 转区和版本更新',
     keywords: '插件 市场 zip 导入 扩展 清单 加速 规范 转区 locale emulator leproc vibe coding 关于 kisakigals 版本 更新 检查更新 github 仓库',
   ),
 ];
@@ -302,7 +302,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _buildPage(BuildContext context) {
     final theme = FluentTheme.of(context);
     final disableAnim = fluentAnimationsDisabled(context);
-    final activeMeta = _kSettingsSections[_activeSection];
     final query = _searchCtrl.text.trim();
     final matchedSections = [
       for (final meta in _kSettingsSections)
@@ -332,17 +331,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('设置', style: theme.typography.title),
-                  const SizedBox(height: 2),
-                  Text(
-                    query.isEmpty
-                        ? '${activeMeta.heading} · 更改除数据目录外实时生效'
-                        : '筛选设置项：「$query」（匹配 ${matchedSections.length} 个分区）',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.caption?.copyWith(
-                      color: theme.textSecondary,
+                  if (query.isNotEmpty && matchedSections.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '匹配 ${matchedSections.length} 个分区',
+                      style: theme.typography.caption?.copyWith(
+                        color: theme.textSecondary,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               );
               final searchBox = FluentSearchBox(
@@ -350,7 +347,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 focusNode: _searchFocus,
                 compact: true,
                 maxWidth: narrow ? double.infinity : 300,
-                placeholder: '搜索设置项（如：代理 / 热键 / NSFW / AI / 备份 / 插件）',
+                placeholder: '搜索设置',
                 onChanged: (_) => setState(() {}),
                 onCleared: _clearSearch,
               );
@@ -399,7 +396,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ? FluentEmptyState(
                               icon: FluentIcons.search_24_regular,
                               title: '未找到匹配的设置项',
-                              message: '试试搜索「代理」「热键」「NSFW」「AI」「备份」等关键词。',
                               action: FilledButton(
                                 onPressed: _clearSearch,
                                 child: const Text('清空搜索'),
@@ -723,7 +719,8 @@ class _SettingsSectionBlockState extends State<_SettingsSectionBlock> {
                     child: FluentSectionHeader(
                       icon: widget.meta.icon,
                       title: widget.meta.heading,
-                      subtitle: widget.meta.subtitle,
+                      subtitle: expanded ? null : widget.meta.subtitle,
+                      topRule: widget.index > 0,
                       trailing: Icon(
                         expanded
                             ? FluentIcons.chevron_down_16_regular
@@ -979,10 +976,12 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
   }
 
   Future<void> _setTheme(ThemeModePref pref) async {
-    setState(() => _fallbackTheme = pref);
-    try {
-      await ref.read(themeProvider.notifier).set(pref);
-    } catch (_) {}
+    ThemeSpreadController.instance.trigger(() {
+      if (mounted) setState(() => _fallbackTheme = pref);
+      try {
+        ref.read(themeProvider.notifier).set(pref);
+      } catch (_) {}
+    });
   }
 
   Future<void> _setAccent(AccentPreset preset) async {
@@ -1028,10 +1027,10 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
     final bgBlur = _watchOptional(ref, detailBgBlurProvider, 14.0);
 
     final backdropSubtitle = perfMode
-        ? '已开启低性能/流畅模式，窗口材质已固定为「Solid 纯色」以降低显卡开销'
+        ? '流畅模式下使用纯色背景'
         : effectiveBackdrop != backdropPref
-            ? '当前系统环境不支持「${backdropPref.label}」，已自动回退为「${effectiveBackdrop.label}」以确保正常显示'
-            : 'Windows 11 DWM 背景合成材质（Mica / Tabbed / Acrylic / Solid）';
+            ? '系统不支持「${backdropPref.label}」，已改用「${effectiveBackdrop.label}」'
+            : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1040,8 +1039,7 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
           title: '主题与窗口材质',
           children: [
             _SettingRow(
-              title: '应用主题模式',
-              subtitle: '选择跟随 Windows 系统明暗切换或固定浅色/深色',
+              title: '应用主题',
               trailing: SizedBox(
                 width: 190,
                 child: ComboBox<ThemeModePref>(
@@ -1068,7 +1066,6 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
                 children: [
                   const _SettingRow(
                     title: '强调色预设',
-                    subtitle: '选择跟随系统 DWM 强调色，或切换预置主题色板',
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -1089,7 +1086,7 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
               ),
             ),
             _SettingRow(
-              title: '窗口材质效果',
+              title: '窗口材质',
               subtitle: backdropSubtitle,
               trailing: SizedBox(
                 width: 190,
@@ -1111,8 +1108,8 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
               ),
             ),
             _SettingRow(
-              title: '低性能 / 流畅模式',
-              subtitle: '精简过渡动效、骨架闪烁与窗口透明材质，显著降低低配设备 CPU/GPU 占用',
+              title: '流畅模式',
+              subtitle: '减少动画并关闭窗口透明效果，降低 CPU 和 GPU 占用。',
               trailing: ToggleSwitch(
                 key: const ValueKey('settings_performance_mode_switch'),
                 checked: perfMode,
@@ -1122,7 +1119,6 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
                   await tryAppServices()
                       ?.settings
                       .setBool(SettingsStore.kPerformanceMode, v);
-                  showNotice(v ? '已开启低性能/流畅模式' : '已关闭低性能/流畅模式');
                 },
               ),
             ),
@@ -1133,8 +1129,7 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
           title: '封面与隐私显示',
           children: [
             _SettingRow(
-              title: 'R-18 封面处理模式',
-              subtitle: '在列表、详情与百科页中对 NSFW 封面应用隐私遮罩',
+              title: 'R18 封面',
               trailing: Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -1177,8 +1172,7 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
             ),
             if (nsfwMode == 'blur')
               _SettingRow(
-                title: 'NSFW 模糊强度',
-                subtitle: '当前高斯模糊半径：${nsfwBlur.round()} px',
+                title: '封面模糊度',
                 trailing: SizedBox(
                   width: 248,
                   child: Row(
@@ -1207,7 +1201,7 @@ class _AppearanceSectionState extends ConsumerState<_AppearanceSection> {
               ),
             _SettingRow(
               title: '详情页背景模糊度',
-              subtitle: '作品详情页背景氛围图的模糊强度（${bgBlur.round()} px，0 = 不模糊）',
+              subtitle: '设为 0 关闭模糊',
               trailing: SizedBox(
                 width: 248,
                 child: Row(
@@ -1348,6 +1342,7 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
   bool _autostart = false;
   String _afterLaunch = 'none';
   bool _focusOnGameExit = true;
+  bool _keepDisableTopmost = false;
   String _closeBehavior = 'exit';
   String _trackingMode = 'foreground';
   String _screenshotHotkey = 'F12';
@@ -1381,6 +1376,7 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
     final after = await s.getString(SettingsStore.kAfterLaunch, 'none');
     final focusOnExit =
         await s.getBool(SettingsStore.kFocusOnGameExit, def: true);
+    final keepDisableTopmost = await s.keepDisableTopmost();
     final close = await s.getString(SettingsStore.kCloseBehavior, 'exit');
     final tracking = await s.getString(SettingsStore.kTrackingMode, 'foreground');
     final hotkey = await s.getString(SettingsStore.kScreenshotHotkey, 'F12');
@@ -1389,6 +1385,7 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
       _autostart = autostart;
       _afterLaunch = after;
       _focusOnGameExit = focusOnExit;
+      _keepDisableTopmost = keepDisableTopmost;
       _closeBehavior = close;
       _trackingMode = tracking;
       _screenshotHotkey = hotkey;
@@ -1442,11 +1439,11 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SettingsGroupCard(
-          title: '游戏启动与会话行为',
+          title: '启动与退出',
           children: [
             _SettingRow(
               title: '启动游戏后',
-              subtitle: '游戏开始运行时主窗口的行为（最小化到托盘不会占用任务栏）',
+              subtitle: '最小化到托盘后不显示任务栏图标',
               trailing: SizedBox(
                 width: 190,
                 child: ComboBox<String>(
@@ -1468,8 +1465,7 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
               ),
             ),
             _ToggleSettingRow(
-              title: '游戏退出后恢复前台',
-              subtitle: '游戏进程退出或终止后，主程序自动获取焦点并恢复前台显示',
+              title: '游戏退出后显示主窗口',
               checked: _focusOnGameExit,
               onChanged: (v) async {
                 await tryAppServices()
@@ -1479,6 +1475,26 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
                 setState(() => _focusOnGameExit = v);
               },
             ),
+            _SearchLabeledItem(
+              keywords: '置顶 取消置顶 持续守护 全屏 窗口',
+              child: _SettingRow(
+                title: '取消置顶持续守护',
+                subtitle: '开启单作「取消游戏置顶」后默认仅在启动时取消一次；开启后游玩期间持续防游戏重新置顶。',
+                trailing: ToggleSwitch(
+                  key: const ValueKey('settings_keep_disable_topmost_switch'),
+                  checked: _keepDisableTopmost,
+                  content: Text(_keepDisableTopmost ? '已开启' : '关闭'),
+                  onChanged: (v) async {
+                    final services = tryAppServices();
+                    await services?.settings
+                        .setBool(SettingsStore.kKeepDisableTopmost, v);
+                    services?.tracker.reloadKeepDisableTopmost(v);
+                    if (!mounted) return;
+                    setState(() => _keepDisableTopmost = v);
+                  },
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 14),
@@ -1486,8 +1502,8 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
           title: '时长追踪与游玩路径',
           children: [
             _SettingRow(
-              title: '时间记录方式',
-              subtitle: '仅前台：只有游戏窗口在前台时计时；挂机即计时：进程存活即计时',
+              title: '计时方式',
+              subtitle: '运行时计时包含后台挂机时间。',
               trailing: SizedBox(
                 width: 190,
                 child: ComboBox<String>(
@@ -1495,7 +1511,7 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
                   value: _trackingMode == 'elapsed' ? 'elapsed' : 'foreground',
                   items: const [
                     ComboBoxItem(value: 'foreground', child: Text('仅前台计时')),
-                    ComboBoxItem(value: 'elapsed', child: Text('挂机即计时')),
+                    ComboBoxItem(value: 'elapsed', child: Text('运行时计时')),
                   ],
                   onChanged: (v) async {
                     if (v == null) return;
@@ -1531,8 +1547,8 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
                 child: _SettingRow(
                   title: '游玩路径截图热键',
                   subtitle: _recordingHotkey
-                      ? '正在监听按键：请按下快捷键（F1-F12 / PrtSc / Insert，Esc 取消）'
-                      : '游戏运行时按下快捷键截取游戏窗口并写入「游玩路径」',
+                      ? '请按下快捷键，按 Esc 取消'
+                      : '游戏截图保存到「游玩路径」',
                   trailing: Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -1602,7 +1618,7 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
             ),
             _SettingRow(
               title: '关闭应用时',
-              subtitle: '托盘图标始终存在，可随时恢复窗口；此项决定点 × 时退出或隐藏',
+              subtitle: '从托盘可重新打开主窗口',
               trailing: SizedBox(
                 width: 190,
                 child: ComboBox<String>(
@@ -1738,7 +1754,7 @@ class _LibraryAndNetworkSectionState
                 children: [
                   _SettingRow(
                     title: '游戏库根目录',
-                    subtitle: '换机或迁移磁盘时自动在这些目录下重定位缺失的游戏路径',
+                    subtitle: '游戏路径失效时，在这些目录中自动查找。',
                     trailing: Button(
                       onPressed: _addLibraryRoot,
                       child: const Row(
@@ -1835,7 +1851,7 @@ class _LibraryAndNetworkSectionState
             ),
             _SettingRow(
               title: 'SearchGal 兼容聚合接口',
-              subtitle: '留空时仅使用内置源；填入自建接口地址可聚合更多资源站点',
+              subtitle: '留空只使用内置资源站',
               trailing: SizedBox(
                 width: 280,
                 child: TextBox(
@@ -1861,11 +1877,7 @@ class _LibraryAndNetworkSectionState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_testingSource[id] == true)
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: ProgressRing(strokeWidth: 2),
-                      )
+                      const FluentArchivalLoader(size: 16, strokeWidth: 2)
                     else
                       Button(
                         onPressed: () async {
@@ -2077,7 +2089,7 @@ class _AccountsAndSyncSectionState
       if (!mounted) return;
       setState(() {
         _accountStatus[platform] =
-            r.ok ? '上次同步 ${fmtDateTime(at)} · ${r.message}' : r.message;
+            r.ok ? '上次同步 ${fmtDateTime(at)}（${r.message}）' : r.message;
       });
       showNotice(r.message, error: !r.ok);
     } finally {
@@ -2155,7 +2167,7 @@ class _KunOAuthCardRow extends StatelessWidget {
     final loggedIn = session != null && session!.accessToken.isNotEmpty;
     final defaultSubtitle = loggedIn
         ? '已授权：${session!.name.isNotEmpty ? session!.name : (session!.userId.isNotEmpty ? "UID ${session!.userId}" : "鲲Gal用户")}'
-        : '通过浏览器一键完成 鲲Gal (NextMoe) OAuth 2.0 + PKCE 登录并自动刷新令牌';
+        : '通过浏览器登录，授权后自动刷新令牌。';
 
     return _SettingRow(
       title: '鲲Galgame (NextMoe OAuth)',
@@ -2174,11 +2186,7 @@ class _KunOAuthCardRow extends StatelessWidget {
             color: loggedIn ? theme.successInk : null,
           ),
           if (loggingIn) ...[
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: ProgressRing(strokeWidth: 2),
-            ),
+            const FluentArchivalLoader(size: 16, strokeWidth: 2),
             Button(
               onPressed: onCancelLogin,
               child: const Text('取消等待'),
@@ -2216,11 +2224,7 @@ class _KunOAuthCardRow extends StatelessWidget {
             Button(onPressed: onLogin, child: const Text('重新授权')),
             Button(onPressed: onLogout, child: const Text('退出')),
             if (syncing)
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: ProgressRing(strokeWidth: 2),
-              )
+              const FluentArchivalLoader(size: 16, strokeWidth: 2)
             else
               FilledButton(
                 onPressed: onSync,
@@ -2332,11 +2336,7 @@ class _TokenAccountRow extends StatelessWidget {
             child: const Text('测试'),
           ),
           if (syncing)
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: ProgressRing(strokeWidth: 2),
-            )
+            const FluentArchivalLoader(size: 16, strokeWidth: 2)
           else
             Button(
               onPressed: onSync,
@@ -2525,7 +2525,7 @@ class _AiSectionState extends ConsumerState<_AiSection> {
           children: [
             _SettingRow(
               title: '服务商预设',
-              subtitle: '选择后自动填充 Base URL 与推荐模型，仅需补全 API Key',
+              subtitle: '自动填写 Base URL 和模型名称',
               trailing: SizedBox(
                 width: 260,
                 child: ComboBox<String>(
@@ -2569,7 +2569,7 @@ class _AiSectionState extends ConsumerState<_AiSection> {
             ),
             _SettingRow(
               title: 'API Key',
-              subtitle: '仅保存在本地数据库，不会上传至第三方服务',
+              subtitle: '密钥保存在本地，连接时发送给所配置的 AI 服务。',
               trailing: SizedBox(
                 width: 260,
                 child: PasswordBox(
@@ -2604,7 +2604,7 @@ class _AiSectionState extends ConsumerState<_AiSection> {
             ),
             _SettingRow(
               title: '最大回复长度 (Max Tokens)',
-              subtitle: '推理模型建议 ≥ 2000，避免思考额耗尽导致正文为空',
+              subtitle: '推理模型建议至少 2000，过短可能没有正文。',
               trailing: SizedBox(
                 width: 200,
                 child: NumberBox<int>(
@@ -2644,13 +2644,9 @@ class _AiSectionState extends ConsumerState<_AiSection> {
           children: [
             _SettingRow(
               title: '保存并测试连接',
-              subtitle: '写入本地配置并向 AI 发送测试消息验证端点可用性',
+              subtitle: '保存配置并发送测试消息',
               trailing: _testing
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: ProgressRing(strokeWidth: 2.2),
-                    )
+                  ? const FluentArchivalLoader(size: 18, strokeWidth: 2)
                   : FilledButton(
                       key: const ValueKey('settings_ai_test_btn'),
                       onPressed: _saveAndTestConnection,
@@ -2872,7 +2868,7 @@ class _StorageAndBackupSectionState
             ),
             _SettingRow(
               title: '元数据与封面缓存',
-              subtitle: '搜刮缓存 24 小时；本地数据库不受清理影响',
+              subtitle: '元数据缓存 24 小时，清理缓存不影响游戏库。',
               trailing: Button(
                 onPressed: () => _clearCacheDialog(context),
                 child: const Text('清理缓存'),
@@ -2887,8 +2883,8 @@ class _StorageAndBackupSectionState
             _ToggleSettingRow(
               title: '定时自动备份',
               subtitle: _backupAutoEnabled
-                  ? '每 $_backupAutoHours 小时自动备份一次（常驻或托盘期间生效）'
-                  : '开启后按固定间隔自动备份，自动清理仅作用于 auto 前缀文件',
+                  ? '运行期间每 $_backupAutoHours 小时备份一次'
+                  : '仅清理以 auto 开头的自动备份',
               checked: _backupAutoEnabled,
               onChanged: (v) async {
                 final s = tryAppServices();
@@ -2960,7 +2956,7 @@ class _StorageAndBackupSectionState
             ),
             _SettingRow(
               title: '数据库自动备份保留份数',
-              subtitle: '超出上限时自动裁剪最旧的自动备份包',
+              subtitle: '超出上限时删除最早的自动备份，保留手动备份。',
               trailing: SizedBox(
                 width: 170,
                 child: NumberBox<int>(
@@ -2981,7 +2977,7 @@ class _StorageAndBackupSectionState
             ),
             _SettingRow(
               title: '游戏存档备份保留份数',
-              subtitle: '单部游戏最多保留的历史存档快照数量',
+              subtitle: '按游戏分别计算',
               trailing: SizedBox(
                 width: 170,
                 child: NumberBox<int>(
@@ -3001,8 +2997,8 @@ class _StorageAndBackupSectionState
               ),
             ),
             _SettingRow(
-              title: '立即运行与手动备份 / 恢复',
-              subtitle: '默认备份目录已有 $_backupCount 份存档（支持 .kgbak / .db）',
+              title: '备份与恢复',
+              subtitle: '默认目录有 $_backupCount 份备份（.kgbak / .db）',
               trailing: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -3202,12 +3198,13 @@ class _PluginsAndAboutSectionState
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '当前版本：v${result.currentVersion}'
-                  '${(result.publishedAt ?? '').isNotEmpty ? " · 发布于 ${result.publishedAt}" : ""}',
-                  style: theme.typography.caption?.copyWith(
-                    color: theme.textSecondary,
-                  ),
+                FluentMetaRow(
+                  items: [
+                    '当前版本：v${result.currentVersion}',
+                    if ((result.publishedAt ?? '').isNotEmpty)
+                      '发布于 ${result.publishedAt}',
+                  ],
+                  showHairlineDividers: true,
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -3260,7 +3257,7 @@ class _PluginsAndAboutSectionState
       barrierDismissible: true,
       builder: (ctx) => ContentDialog(
         constraints: const BoxConstraints(maxWidth: 480),
-        title: Text('${plugin.name} · ${setting.label}'),
+        title: Text('${plugin.name} — ${setting.label}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3328,16 +3325,19 @@ class _PluginsAndAboutSectionState
     final theme = FluentTheme.of(context);
     final services = tryAppServices();
     final plugins = services?.plugins.plugins ?? const <InstalledPlugin>[];
+    final sources = KisakiSources.labels.entries
+        .where((entry) => entry.key != KisakiSources.custom)
+        .map((entry) => entry.value)
+        .join('、');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SettingsGroupCard(
-          title: '插件与扩展市场',
+          title: '插件',
           children: [
             _SettingRow(
-              title: '插件安装与市场',
-              subtitle: '支持从官方插件市场在线安装（直连/加速站）或导入本地 .zip 插件包',
+              title: '安装插件',
               trailing: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -3361,11 +3361,7 @@ class _PluginsAndAboutSectionState
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (_importingZip)
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: ProgressRing(strokeWidth: 2),
-                          )
+                          const FluentArchivalLoader(size: 13, strokeWidth: 1.8)
                         else
                           const Icon(FluentIcons.folder_zip_16_regular,
                               size: 15),
@@ -3391,7 +3387,7 @@ class _PluginsAndAboutSectionState
             ),
             _SettingRow(
               title: '插件下载源与加速站',
-              subtitle: '拉取聚合仓库 index.json 及下载 GitHub Release .zip / .js 时使用',
+              subtitle: '用于更新插件列表和下载插件',
               trailing: SizedBox(
                 width: 220,
                 child: ComboBox<PluginMirrorMode>(
@@ -3414,16 +3410,15 @@ class _PluginsAndAboutSectionState
             if (plugins.isEmpty)
               const _SettingRow(
                 title: '尚未安装任何插件',
-                subtitle: '可点击「浏览插件市场」按需安装扩展，或点击「导入 .zip 插件」安装本地压缩包',
               )
             else
               for (final p in plugins)
                 _SettingRow(
                   title:
-                      '${p.name} · v${p.version}（${p.installSource == 'marketplace' ? '市场' : 'ZIP'}）',
+                      '${p.name} v${p.version}（${p.installSource == 'marketplace' ? '市场' : 'ZIP'}）',
                   subtitle: [
                     if (p.description.isNotEmpty) p.description,
-                    'ID: ${p.id} · 作者: ${p.author}',
+                    'ID: ${p.id}  /  作者: ${p.author}',
                     if (p.permissions.isNotEmpty)
                       '权限: ${p.permissions.map((perm) => kPluginPermissionLabels[perm] ?? perm).join(' / ')}',
                     for (final s in p.settings)
@@ -3563,8 +3558,8 @@ class _PluginsAndAboutSectionState
           title: '关于 KisakiGals 与更新',
           children: [
             _SettingRow(
-              title: '${AppInfo.name} · v${AppInfo.version}',
-              subtitle: '作者 ${AppInfo.author} · ${AppInfo.repository}',
+              title: '${AppInfo.name} v${AppInfo.version}',
+              subtitle: '作者 ${AppInfo.author}  /  ${AppInfo.repository}',
               trailing: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -3589,11 +3584,7 @@ class _PluginsAndAboutSectionState
                     ),
                   ),
                   if (_checkingUpdate)
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: ProgressRing(strokeWidth: 2),
-                    )
+                    const FluentArchivalLoader(size: 16, strokeWidth: 2)
                   else
                     FilledButton(
                       onPressed: _checkForUpdates,
@@ -3635,9 +3626,9 @@ class _PluginsAndAboutSectionState
                 ),
               ),
             _SearchLabeledItem(
-              keywords: '关于 kisakigals flutter fluent 数据源',
+              keywords: '关于 kisakigals 数据源 数据来源',
               child: Text(
-                '用 Flutter 与 Fluent 2 打造 · 元数据来自 VNDB / Bangumi / 月幕GAL / Hikarinagi / Steam / CnGal / KunGal / TouchGal',
+                '数据来源　$sources',
                 style: theme.typography.caption?.copyWith(
                   color: theme.textSecondary,
                 ),
@@ -3825,24 +3816,23 @@ class _PluginMarketplaceDialogState extends State<_PluginMarketplaceDialog> {
           ),
           if (_indexResult != null) ...[
             const SizedBox(height: 8),
-            Text(
-              '索引来源：${_indexResult!.sourceLabel} · ${_indexResult!.message}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.typography.caption?.copyWith(
-                color: theme.textSecondary,
-              ),
+            FluentMetaRow(
+              items: [
+                '索引来源：${_indexResult!.sourceLabel}',
+                _indexResult!.message,
+              ],
+              showHairlineDividers: true,
             ),
           ],
           const SizedBox(height: 12),
           Expanded(
             child: _loading
-                ? const Center(child: ProgressRing())
+                ? const Center(child: FluentArchivalLoader(size: 22))
                 : filtered.isEmpty
                     ? const FluentEmptyState(
                         icon: FluentIcons.search_24_regular,
                         title: '未找到匹配的插件',
-                        message: '可清空搜索词后浏览全部可安装扩展',
+                        message: '清空搜索可查看全部插件',
                       )
                     : ListView.separated(
                         itemCount: filtered.length,
@@ -3855,10 +3845,9 @@ class _PluginMarketplaceDialogState extends State<_PluginMarketplaceDialog> {
 
                           Widget actionWidget;
                           if (busy) {
-                            actionWidget = const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: ProgressRing(strokeWidth: 2),
+                            actionWidget = const FluentArchivalLoader(
+                              size: 16,
+                              strokeWidth: 2,
                             );
                           } else {
                             switch (state) {
@@ -3951,10 +3940,17 @@ class _PluginMarketplaceDialogState extends State<_PluginMarketplaceDialog> {
                                         ),
                                       ),
                                       const SizedBox(height: 6),
-                                      Text(
-                                        'ID: ${entry.id} · 作者: ${entry.author}'
-                                        '${entry.manifest.permissions.isNotEmpty ? " · 权限: ${entry.manifest.permissions.map((perm) => kPluginPermissionLabels[perm] ?? perm).join(' / ')}" : ""}',
-                                        style: theme.typography.caption?.copyWith(
+                                      FluentMetaRow(
+                                        items: [
+                                          'ID: ${entry.id}',
+                                          '作者: ${entry.author}',
+                                          if (entry.manifest.permissions
+                                              .isNotEmpty)
+                                            '权限: ${entry.manifest.permissions.map((perm) => kPluginPermissionLabels[perm] ?? perm).join(' / ')}',
+                                        ],
+                                        showHairlineDividers: true,
+                                        style: theme.typography.caption
+                                            ?.copyWith(
                                           color: theme.textTertiary,
                                         ),
                                       ),
@@ -4051,7 +4047,7 @@ class _PluginSpecDialog extends StatelessWidget {
                   Text(
                     '• 必填：schemaVersion(1)、id(^[a-z0-9][a-z0-9._-]{1,63}\$)、name、version(SemVer)、author、description\n'
                     '• 权限白名单：notifications / session.listen / settings.storage / network.http / library.read / process.launch\n'
-                    '• AI 开发技术规范见 docs/PLUGIN_DEVELOPMENT.md；人类 Vibe Coding 上手与 GitHub 发布教程见 docs/VIBE_CODING_PLUGIN_GUIDE.md',
+                    '• 开发规范见 docs/PLUGIN_DEVELOPMENT.md，发布教程见 docs/VIBE_CODING_PLUGIN_GUIDE.md',
                     style: theme.typography.caption?.copyWith(
                       color: theme.textSecondary,
                       height: 1.55,

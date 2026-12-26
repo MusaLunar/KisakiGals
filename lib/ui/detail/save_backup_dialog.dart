@@ -304,7 +304,7 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '存档备份 · ${widget.game.displayName}',
+                '存档备份 — ${widget.game.displayName}',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -389,11 +389,7 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
                   ),
                   if (_busy) ...[
                     const SizedBox(width: 12),
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: ProgressRing(strokeWidth: 2.5),
-                    ),
+                    const FluentArchivalLoader(size: 16, strokeWidth: 2),
                   ],
                   if (_status.isNotEmpty) ...[
                     const SizedBox(width: 12),
@@ -468,15 +464,13 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
                                         ],
                                       ),
                                       const SizedBox(height: 3),
-                                      Text(
-                                        '${fmtDateTime(e.time)} · ${e.fileCount} 个文件 · ${e.displaySize}',
-                                        style:
-                                            theme.typography.caption?.copyWith(
-                                          color: theme.textSecondary,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
+                                      FluentMetaRow(
+                                        items: [
+                                          fmtDateTime(e.time),
+                                          '${e.fileCount} 个文件',
+                                          e.displaySize,
+                                        ],
+                                        showHairlineDividers: true,
                                       ),
                                     ],
                                   ),

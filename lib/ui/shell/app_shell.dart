@@ -24,6 +24,7 @@ import '../detail/game_detail_page.dart';
 import '../discover/discover_page.dart';
 import '../fluent/fluent_chrome.dart';
 import '../fluent/fluent_icons.dart';
+import '../fluent/fluent_motion.dart';
 import '../fluent/fluent_notices.dart';
 import '../fluent/fluent_surfaces.dart';
 import '../fluent/fluent_theme.dart';
@@ -136,7 +137,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         if (!mounted) return;
         if (event.node != null) {
           ref.read(playPathVersionProvider.notifier).state++;
-          showNotice('已截取游戏画面并保存至游玩路径');
+          showNotice('截图已保存到游玩路径');
         } else if (event.error != null) {
           showNotice(event.error!, error: true);
         }
@@ -195,7 +196,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
           if (ref.read(tabIndexProvider) == Tabs.library) {
             _libSearchTimer?.cancel();
             ref.read(libraryFilterProvider).query = '';
-            ref.read(libraryVersionProvider.notifier).state++;
+            applyLibraryFilter(ref);
           }
           return true;
         }
@@ -277,9 +278,11 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     final next = brightness == Brightness.dark
         ? ThemeModePref.light
         : ThemeModePref.dark;
-    try {
-      ref.read(themeProvider.notifier).set(next);
-    } catch (_) {}
+    ThemeSpreadController.instance.trigger(() {
+      try {
+        ref.read(themeProvider.notifier).set(next);
+      } catch (_) {}
+    });
   }
 
   Future<void> _toggleMaximize() async {
@@ -328,10 +331,10 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     filter.query = trimmed;
     _libSearchTimer?.cancel();
     if (trimmed.isEmpty || reason == TextChangedReason.cleared) {
-      ref.read(libraryVersionProvider.notifier).state++;
+      applyLibraryFilter(ref);
     } else {
-      _libSearchTimer = Timer(const Duration(milliseconds: 180), () {
-        if (mounted) ref.read(libraryVersionProvider.notifier).state++;
+      _libSearchTimer = Timer(const Duration(milliseconds: 40), () {
+        if (mounted) applyLibraryFilter(ref);
       });
     }
   }
@@ -342,7 +345,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     if (!onLibrary && q.isEmpty) return;
     _libSearchTimer?.cancel();
     ref.read(libraryFilterProvider).query = q;
-    ref.read(libraryVersionProvider.notifier).state++;
+    applyLibraryFilter(ref);
     if (!onLibrary) {
       ref.read(tabIndexProvider.notifier).state = Tabs.library;
       _syncSearchCtrlText(q);
@@ -356,11 +359,10 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
       if (next == Tabs.library) {
         _syncSearchCtrlText(ref.read(libraryFilterProvider).query);
       } else if (prev == Tabs.library) {
-        _libSearchTimer?.cancel();
         _syncSearchCtrlText('');
       }
     });
-    ref.listen<int>(libraryVersionProvider, (_, __) {
+    ref.listen<LibraryFilter>(libraryFilterProvider, (_, __) {
       if (ref.read(tabIndexProvider) != Tabs.library) return;
       final q = ref.read(libraryFilterProvider).query;
       if (q.isEmpty && _searchCtrl.text.isNotEmpty) {
@@ -380,9 +382,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
       ThemeModePref.system =>
         FluentTheme.of(context).brightness == Brightness.dark,
     };
-    final games = ref.watch(allGamesProvider).valueOrNull ??
-        ref.watch(gamesProvider).valueOrNull ??
-        const <Game>[];
+    final games = ref.watch(allGamesProvider).valueOrNull ?? const <Game>[];
     final trackingId = ref.watch(trackingGameProvider);
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
     final fluent = FluentTheme.of(context);
@@ -590,8 +590,13 @@ class KisakiTitleBar extends TitleBar {
         behavior: HitTestBehavior.translucent,
         onPanStart: (_) => onDragStarted?.call(),
         onDoubleTap: onDoubleTap,
-        child: SizedBox(
+        child: Container(
           height: 48 + MediaQuery.of(context).padding.top,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: theme.dividerHairline),
+            ),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -700,17 +705,30 @@ class _GameQuickSearchBoxState extends State<_GameQuickSearchBox> {
   bool _selectedViaSuggestion = false;
 
   static bool _matches(Game g, String q) {
-    return g.displayName.toLowerCase().contains(q) ||
-        g.name.toLowerCase().contains(q) ||
+    return g.name.toLowerCase().contains(q) ||
         g.nameCn.toLowerCase().contains(q) ||
         g.developer.toLowerCase().contains(q) ||
         g.aliases.any((a) => a.toLowerCase().contains(q));
   }
 
+  List<Game>? _lastLibrary;
+  String? _lastQuery;
+  List<Game> _hits = const [];
+
   List<Game> _filterGames(String query) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return const [];
-    return widget.games.where((g) => _matches(g, q)).take(20).toList();
+    if (q.isEmpty) {
+      _lastLibrary = null;
+      _lastQuery = null;
+      _hits = const [];
+      return _hits;
+    }
+    if (q != _lastQuery || !identical(widget.games, _lastLibrary)) {
+      _lastLibrary = widget.games;
+      _lastQuery = q;
+      _hits = widget.games.where((g) => _matches(g, q)).take(20).toList();
+    }
+    return _hits;
   }
 
   void _handleEnterFallback() {
@@ -761,8 +779,8 @@ class _GameQuickSearchBoxState extends State<_GameQuickSearchBox> {
               focusNode: widget.focusNode,
               onChanged: widget.onChanged,
               placeholder: widget.isLibraryActive
-                  ? '筛选当前游戏库：名称 / 别名 / 开发商...'
-                  : '搜索库中作品、原名或开发商...',
+                  ? '筛选名称、别名或开发商'
+                  : '搜索游戏名、别名或开发商',
               style: theme.typography.body?.copyWith(fontSize: 13),
               placeholderStyle: theme.typography.body?.copyWith(
                 fontSize: 13,
@@ -853,7 +871,7 @@ class _GameQuickSearchBoxState extends State<_GameQuickSearchBox> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '未找到匹配作品，按 Enter 在游戏库中检索',
+                          '未找到匹配游戏，按回车搜索游戏库',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: t.typography.caption?.copyWith(
@@ -865,25 +883,16 @@ class _GameQuickSearchBoxState extends State<_GameQuickSearchBox> {
                   ),
                 );
               },
-              items: [
-                for (final g in widget.games)
+              // 键盘导航和浮层共用 sorter，只为命中的前 20 项创建控件。
+              items: <AutoSuggestBoxItem<Game>>[],
+              sorter: (text, _) => [
+                for (final g in _filterGames(text))
                   AutoSuggestBoxItem<Game>(
                     value: g,
                     label: g.displayName,
                     child: _QuickSearchSuggestionRow(game: g),
                   ),
               ],
-              sorter: (text, items) {
-                final q = text.trim().toLowerCase();
-                if (q.isEmpty) return const [];
-                return items
-                    .where((item) {
-                      final g = item.value;
-                      return g != null && _matches(g, q);
-                    })
-                    .take(20)
-                    .toList();
-              },
               onSelected: (item) {
                 final game = item.value;
                 if (game != null) {
@@ -915,7 +924,7 @@ class _QuickSearchSuggestionRow extends StatelessWidget {
           game.name.trim() != game.nameCn.trim())
         game.name.trim(),
     ];
-    final subtitle = subtitleParts.join(' · ');
+    final subtitle = subtitleParts.join('  /  ');
 
     return SizedBox(
       height: 38,
@@ -1118,9 +1127,9 @@ class _ActiveTrackingPillState extends ConsumerState<_ActiveTrackingPill> {
                 ],
                 const SizedBox(width: 4),
                 Tooltip(
-                  message: '停止当前游玩计时',
+                  message: '停止计时',
                   child: Semantics(
-                    label: '停止当前游玩计时',
+                    label: '停止计时',
                     button: true,
                     child: IconButton(
                       key: const ValueKey('active_tracking_stop'),
@@ -1191,21 +1200,13 @@ class _LazyKeepAliveTabStackState extends State<_LazyKeepAliveTabStack> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: List.generate(Tabs.count, (index) {
-        if (!_mountedTabs.contains(index)) {
-          return const SizedBox.shrink();
-        }
-        final isCurrent = index == widget.currentTab;
-        return Offstage(
-          offstage: !isCurrent,
-          child: TickerMode(
-            enabled: isCurrent,
-            child: _tabChild(index),
-          ),
-        );
-      }),
+    return CampfireSwitchPane(
+      currentIndex: widget.currentTab,
+      count: Tabs.count,
+      isMounted: _mountedTabs.contains,
+      childBuilder: _tabChild,
+      slideDistance: 20.0,
+      useStackExpand: true,
     );
   }
 }

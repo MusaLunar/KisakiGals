@@ -44,7 +44,8 @@ Future<String?> showSaveDirPickerDialog(
     RawDialogRoute<String>(
       barrierDismissible: true,
       barrierLabel: '选择存档目录',
-      barrierColor: const Color(0x8A000000),
+      barrierColor: FluentTheme.maybeOf(context)?.dialogBarrierScrim ??
+          Colors.black.withValues(alpha: 0.54),
       pageBuilder: (ctx, _, __) => ensureFluentScope(
         context,
         CallbackShortcuts(
@@ -202,7 +203,7 @@ class _SaveDirPickerDialogState extends State<SaveDirPickerDialog> {
     if (c.lastModified != null) {
       parts.add('最后修改 ${fmtDateTime(c.lastModified!)}');
     }
-    return '${c.reason} · ${parts.join(' · ')}';
+    return '${c.reason}  /  ${parts.join('  /  ')}';
   }
 
   @override
@@ -304,14 +305,7 @@ class _SaveDirPickerDialogState extends State<SaveDirPickerDialog> {
   Widget _buildBody(FluentThemeData theme) {
     if (_loading) {
       return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ProgressRing(),
-            SizedBox(height: 12),
-            Text('正在扫描疑似存档目录…'),
-          ],
-        ),
+        child: FluentArchivalLoader(size: 22, label: '正在扫描疑似存档目录…'),
       );
     }
     if (_error != null) {

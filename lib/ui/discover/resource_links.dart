@@ -403,9 +403,9 @@ String _friendly(String raw) {
       case '401':
         return '需要登录（HTTP 401）';
       case '403':
-        return '被站点拒绝（HTTP 403，多半要登录或有区域限制）';
+        return '访问受限（HTTP 403）';
       case '404':
-        return '站点接口地址已变（HTTP 404）';
+        return '页面不存在（HTTP 404）';
       case '429':
         return '请求过于频繁（HTTP 429）';
     }
@@ -419,7 +419,7 @@ String _friendly(String raw) {
   if (low.contains('socketexception') ||
       low.contains('connection') ||
       low.contains('handshake')) {
-    return '连不上站点（可能需要代理）';
+    return '无法连接站点（可能需要代理）';
   }
   return _short(raw);
 }
@@ -555,7 +555,7 @@ class _ResourceLinkSectionState extends ConsumerState<ResourceLinkSection> {
               Expanded(
                 child: Text(
                   state.busy
-                      ? '正在探测各资源站「${state.name.isEmpty ? widget.game.displayName : state.name}」'
+                      ? '正在搜索「${state.name.isEmpty ? widget.game.displayName : state.name}」'
                       : '站点发布页检索（${state.itemCount} 条链接）',
                   style: theme.typography.bodyStrong,
                   maxLines: 1,
@@ -612,21 +612,17 @@ class _ResourceLinkSectionState extends ConsumerState<ResourceLinkSection> {
       return const FluentEmptyState(
         icon: FluentIcons.search_24_regular,
         title: '缺少可用于检索的标题',
-        message: '该条目暂未收录中文名或原名。',
+        message: '缺少游戏名，无法搜索。',
       );
     }
 
     if (state.groups.isEmpty && state.busy) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              ProgressRing(),
-              SizedBox(height: 10),
-              Text('正在并行查询各资源站点…'),
-            ],
+          child: FluentArchivalLoader(
+            size: 22,
+            label: '正在搜索资源站…',
           ),
         ),
       );
@@ -851,7 +847,7 @@ class _ResourceSearchPaneState extends ConsumerState<ResourceSearchPane> {
                       child: FluentSearchBox(
                         controller: _ctrl,
                         compact: true,
-                        placeholder: '输入作品中文名 / 日文原名 / 别名进行资源站检索…',
+                        placeholder: '输入中文名、原名或别名',
                         onChanged: (_) => setState(() {}),
                         onSubmitted: (_) {
                           if (!_searching) _startSearch();
@@ -940,8 +936,7 @@ class _ResourceSearchPaneState extends ConsumerState<ResourceSearchPane> {
     if (_activeKeyword.isEmpty && _groups.isEmpty) {
       return const FluentEmptyState(
         icon: FluentIcons.search_24_regular,
-        title: '全网 Galgame 资源站流式检索',
-        message: '输入游戏标题并点击「检索」，结果将按站点实时返回发布页链接。',
+        title: '输入游戏名搜索发布页',
       );
     }
     if (filtered.isEmpty && _searching) {
@@ -951,7 +946,7 @@ class _ResourceSearchPaneState extends ConsumerState<ResourceSearchPane> {
           children: const [
             ProgressRing(),
             SizedBox(height: 12),
-            Text('正在等待首个站点响应…'),
+            Text('正在搜索…'),
           ],
         ),
       );
@@ -968,7 +963,7 @@ class _ResourceSearchPaneState extends ConsumerState<ResourceSearchPane> {
       return FluentEmptyState(
         icon: FluentIcons.search_24_regular,
         title: '未找到匹配的资源发布页',
-        message: '可尝试换用日文原名、去除副标题或切换上方站点标签筛选。',
+        message: '可换用原名、去掉副标题或切换站点。',
         action: _tagFilter != _ResourceTagFilter.all
             ? Button(
                 onPressed: () =>

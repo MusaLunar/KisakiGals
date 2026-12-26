@@ -161,7 +161,7 @@ Future<void> stopActiveGameSession(WidgetRef ref) async {
   tryAppServices()?.tracker.stopTracking(saveSession: true);
   ref.read(trackingGameProvider.notifier).state = null;
   bumpLibrary(ref);
-  showNotice('已结束游玩会话并保存记录');
+  showNotice('已停止计时并保存记录');
 }
 
 Future<void> toggleGameFavorite(WidgetRef ref, Game game) async {
@@ -170,9 +170,6 @@ Future<void> toggleGameFavorite(WidgetRef ref, Game game) async {
   try {
     await tryAppServices()?.repo.updateGame(game);
     bumpLibrary(ref);
-    showNotice(game.isFavorite
-        ? '已收藏「${game.displayName}」'
-        : '已取消收藏「${game.displayName}」');
   } catch (e) {
     game.isFavorite = prev;
     showNotice('更新收藏状态失败：$e', error: true);
@@ -190,7 +187,6 @@ Future<void> updateGamePlayStatus(
   try {
     await tryAppServices()?.repo.updateGame(game);
     bumpLibrary(ref);
-    showNotice('已将「${game.displayName}」状态设为「${status.label}」');
   } catch (e) {
     game.playStatus = prev;
     showNotice('更新游玩状态失败：$e', error: true);
@@ -245,12 +241,6 @@ Future<void> showGameMenuFlyout(
   VoidCallback? onEdit,
   VoidCallback? onRate,
 }) {
-  final theme = FluentTheme.maybeOf(context);
-  final isDark = theme?.brightness == Brightness.dark;
-  final dangerColor = theme?.dangerInk ??
-      (isDark ? const Color(0xFFFF99A4) : const Color(0xFFC42B1C));
-  final favColor = theme?.favoriteInk ??
-      (isDark ? const Color(0xFFFF7AA2) : const Color(0xFFC4315B));
   final isRunning =
       game.id != null && ref.read(trackingGameProvider) == game.id;
   final hasExe = game.exePath.trim().isNotEmpty;
@@ -278,7 +268,12 @@ Future<void> showGameMenuFlyout(
     barrierRecognizer: barrierRecognizer,
     builder: (flyoutCtx) => ensureFluentTheme(
       flyoutCtx,
-      MenuFlyout(
+      Builder(
+        builder: (innerCtx) {
+          final innerTheme = FluentTheme.of(innerCtx);
+          final dangerColor = innerTheme.dangerInk;
+          final favColor = innerTheme.favoriteInk;
+          return MenuFlyout(
         items: [
           MenuFlyoutItem(
             leading: Icon(
@@ -288,7 +283,7 @@ Future<void> showGameMenuFlyout(
               size: 16,
             ),
             text: Text(
-              isRunning ? '停止会话' : '启动游戏',
+              isRunning ? '停止计时' : '启动游戏',
               style: isRunning || hasExe
                   ? const TextStyle(fontWeight: FontWeight.w600)
                   : null,
@@ -394,6 +389,8 @@ Future<void> showGameMenuFlyout(
                 : null,
           ),
         ],
+      );
+        },
       ),
     ),
   )

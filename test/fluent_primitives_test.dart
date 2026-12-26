@@ -44,25 +44,34 @@ void main() {
     expect(lightSys.typography.body?.fontFamily, kAppFontFamily);
     expect(lightSys.typography.title?.fontFamily, kAppFontFamily);
     expect(lightSys.accentColor.normal, sys);
-    expect(lightSys.scaffoldBackgroundColor, const Color(0x00000000));
+    expect(
+      lightSys.scaffoldBackgroundColor,
+      archivalBackdropOverlay(false, forPane: false),
+    );
     expect(
       lightSys.navigationPaneTheme.backgroundColor,
-      const Color(0x00000000),
+      archivalBackdropOverlay(false, forPane: true),
     );
     expect(darkSakura.brightness, Brightness.dark);
-    expect(darkSakura.accentColor.normal, const Color(0xFFD85C84));
-    expect(solidDark.scaffoldBackgroundColor, const Color(0xFF202020));
+    expect(darkSakura.accentColor.normal, kSakuraAccent);
+    expect(solidDark.scaffoldBackgroundColor, neutralWindowBackground(true));
     expect(
       solidDark.navigationPaneTheme.backgroundColor,
-      const Color(0xFF202020),
+      neutralWindowBackground(true),
     );
-    expect(neutralWindowBackground(false), const Color(0xFFF3F3F3));
-    expect(neutralWindowBackground(true), const Color(0xFF202020));
+    expect(neutralWindowBackground(false), const Color(0xFFF8F9FB));
+    expect(lightSys.surfaceCard, const Color(0xFFFFFFFF));
+    expect(neutralWindowBackground(true), const Color(0xFF141619));
     expect(solidDark.accentColor.normal, kLavenderAccent);
     expect(
       resolveAccentBaseColor(AccentPreset.system, const Color(0x00000000)),
       kDefaultWin11Azure,
     );
+    // Hallmark 深色纪律：深色模式不产生 Drop Shadow，浅色模式仅悬停/抬升有轻影
+    expect(darkSakura.archivalShadow(hovered: true, elevated: true), isNull);
+    expect(lightSys.archivalShadow(), isNull);
+    expect(lightSys.archivalShadow(hovered: true), isNotEmpty);
+    expect(lightSys.archivalShadow(elevated: true), isNotEmpty);
   });
 
   test('resolveEffectiveBackdrop downgrades unsupported environments to solid',
@@ -238,10 +247,14 @@ void main() {
     final r18Box = tester.getTopLeft(find.text('R18'));
     final scoreBox = tester.getTopLeft(find.textContaining('9.2'));
     expect(r18Box.dx, lessThan(scoreBox.dx));
-    expect(FluentMotion.fast.inMilliseconds, 140);
-    expect(FluentMotion.standard.inMilliseconds, 220);
-    expect(FluentMotion.section.inMilliseconds, 280);
-    expect(FluentMotion.enterCurve, Curves.easeOutCubic);
+    expect(FluentMotion.micro.inMilliseconds, 120);
+    expect(FluentMotion.fast.inMilliseconds, 180);
+    expect(FluentMotion.standard.inMilliseconds, 260);
+    expect(FluentMotion.section.inMilliseconds, 300);
+    expect(FluentMotion.settle.inMilliseconds, 340);
+    expect(FluentMotion.themeSpread.inMilliseconds, 620);
+    expect(FluentMotion.enterCurve, isA<Cubic>());
+    expect(FluentMotion.settleCurve, isA<Cubic>());
   });
 
   testWidgets('Fluent surfaces and cover fallback render safely',
@@ -575,5 +588,196 @@ void main() {
     await tester.tap(find.byTooltip('列表视图'));
     await tester.pumpAndSettle();
     expect(current, 'list');
+  });
+
+  test('NoticeCenter persists errors by default and pauses/resumes timers', () {
+    final c = NoticeCenter.instance;
+    c.show('普通提示', duration: const Duration(seconds: 5));
+    final infoId = c.items.last.id;
+    expect(c.items.last.persistent, isFalse);
+    expect(c.hasAutoDismissTimer(infoId), isTrue);
+
+    c.pause(infoId);
+    expect(c.isPaused(infoId), isTrue);
+    expect(c.hasAutoDismissTimer(infoId), isFalse);
+
+    c.resume(infoId);
+    expect(c.isPaused(infoId), isFalse);
+    expect(c.hasAutoDismissTimer(infoId), isTrue);
+
+    c.show('关键错误', error: true);
+    final errId = c.items.last.id;
+    expect(c.items.last.persistent, isTrue);
+    expect(c.hasAutoDismissTimer(errId), isFalse);
+  });
+
+  testWidgets(
+      'Archival micro-primitives (CopyButton, ArchivalButton, Loader, Favorite, MetaRow) work cleanly',
+      (tester) async {
+    var copiedPayload = '';
+    var buttonTapped = false;
+    var fav = false;
+
+    await tester.pumpWidget(
+      FluentApp(
+        theme: buildFluentTheme(
+          brightness: Brightness.light,
+          preset: AccentPreset.azure,
+          systemAccent: kDefaultWin11Azure,
+          backdrop: BackdropEffectPref.solid,
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StatefulBuilder(
+          builder: (context, setState) => ScaffoldPage(
+            content: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FluentArchivalButton(
+                    icon: FluentIcons.play_16_filled,
+                    onPressed: () => buttonTapped = true,
+                    child: const Text('立即启动'),
+                  ),
+                  const SizedBox(height: 8),
+                  FluentCopyButton(
+                    textToCopy: 'kisaki-payload',
+                    feedbackDuration: const Duration(milliseconds: 200),
+                    onCopy: (text) async => copiedPayload = text,
+                  ),
+                  const SizedBox(height: 8),
+                  const FluentArchivalLoader(size: 18, label: '静态加载态'),
+                  const SizedBox(height: 8),
+                  FluentFavoriteButton(
+                    favorite: fav,
+                    onTap: () => setState(() => fav = !fav),
+                  ),
+                  const SizedBox(height: 8),
+                  const FluentMetaRow(
+                    items: ['Key', '12 小时', '2 天前'],
+                    showHairlineDividers: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('静态加载态'), findsOneWidget);
+    expect(find.text('Key'), findsOneWidget);
+    expect(find.text('12 小时'), findsOneWidget);
+
+    await tester.tap(find.text('立即启动'));
+    await tester.pump();
+    expect(buttonTapped, isTrue);
+
+    await tester.tap(find.text('复制'));
+    await tester.pump();
+    expect(copiedPayload, 'kisaki-payload');
+    expect(find.text('已复制'), findsOneWidget);
+    expect(NoticeCenter.instance.items, isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('复制'), findsOneWidget);
+
+    await tester.tap(find.byType(FluentFavoriteButton));
+    await tester.pumpAndSettle();
+    expect(fav, isTrue);
+  });
+
+  testWidgets(
+      'Campfire motion primitives support sliding pill, directional switch pane, unfold, and theme spread fallback',
+      (tester) async {
+    var seg = 'a';
+    var pane = 0;
+    var unfoldShown = false;
+    var spreadApplied = false;
+    final mountedPanes = <int>{0};
+    final spreadKey = GlobalKey();
+
+    await tester.pumpWidget(
+      FluentApp(
+        theme: buildFluentTheme(
+          brightness: Brightness.light,
+          preset: AccentPreset.azure,
+          systemAccent: kDefaultWin11Azure,
+          backdrop: BackdropEffectPref.solid,
+        ),
+        home: CampfireThemeSpreadHost(
+          boundaryKey: spreadKey,
+          child: StatefulBuilder(
+            builder: (context, setState) => ScaffoldPage(
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FluentSegmentedControl<String>(
+                    selected: seg,
+                    onChanged: (v) => setState(() => seg = v),
+                    items: const [
+                      FluentSegmentItem(value: 'a', label: '分页A'),
+                      FluentSegmentItem(value: 'b', label: '分页B'),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Button(
+                    onPressed: () => setState(() {
+                      pane = pane == 0 ? 1 : 0;
+                      mountedPanes.add(pane);
+                    }),
+                    child: const Text('切页'),
+                  ),
+                  Button(
+                    onPressed: () => setState(() => unfoldShown = !unfoldShown),
+                    child: const Text('切换展开'),
+                  ),
+                  Button(
+                    onPressed: () => ThemeSpreadController.instance.trigger(
+                      () => setState(() => spreadApplied = true),
+                    ),
+                    child: const Text('主题扩散'),
+                  ),
+                  CampfireUnfold(
+                    shown: unfoldShown,
+                    child: const Text('已展开面板'),
+                  ),
+                  SizedBox(
+                    height: 40,
+                    child: CampfireSwitchPane(
+                      currentIndex: pane,
+                      count: 2,
+                      isMounted: mountedPanes.contains,
+                      childBuilder: (i) => Text(i == 0 ? '视图零' : '视图一'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CampfireSlidingPillTrack), findsOneWidget);
+    await tester.tap(find.text('分页B'));
+    await tester.pumpAndSettle();
+    expect(seg, 'b');
+
+    await tester.tap(find.text('切页'));
+    await tester.pumpAndSettle();
+    expect(find.text('视图一'), findsOneWidget);
+
+    await tester.tap(find.text('切换展开'));
+    await tester.pumpAndSettle();
+    expect(find.text('已展开面板'), findsOneWidget);
+
+    await tester.tap(find.text('主题扩散'));
+    await tester.pumpAndSettle();
+    expect(spreadApplied, isTrue);
   });
 }

@@ -10,6 +10,7 @@
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -40,7 +41,9 @@ class MediaPaths {
 
   /// 读取数据库中的路径时使用：返回本机可用路径。
   /// 找不到时返回原值（由调用方的存在性检查决定是否回退占位图）。
-  String resolveStored(String stored) {
+  String resolveStored(String stored) => _resolveStored(stored, null);
+
+  String _resolveStored(String stored, _MediaLookup? lookup) {
     if (stored.isEmpty) return '';
     if (!p.isAbsolute(stored)) {
       final full = p.normalize(p.join(root, stored));
@@ -62,6 +65,7 @@ class MediaPaths {
     ]) {
       if (File(candidate).existsSync()) return candidate;
     }
+    if (lookup != null) return lookup.byName[name] ?? stored;
     for (final subName in const ['covers', 'play_path']) {
       final subDir = Directory(p.join(root, subName));
       if (subDir.existsSync()) {
@@ -82,44 +86,90 @@ class MediaPaths {
     return p.normalize(p.join(root, stored));
   }
 
-  /// 一次性修复历史遗留的「绝对路径且文件已不存在」的封面/背景地址：
-  /// 按文件名在当前 covers/ 里找回并改存相对路径（换设备迁移后常见）。
-  /// 返回修复的记录条数。
-  Future<int> repairLegacyMediaPaths(Database db) async {
-    var fixed = 0;
-    try {
-      final rows = await db.rawQuery(
-          'SELECT id, cover_path, background_url FROM games '
-          "WHERE (cover_path LIKE '%:%' OR background_url LIKE '%:%')");
-      for (final r in rows) {
-        final id = r['id'] as int;
-        var cover = (r['cover_path'] ?? '') as String;
-        var bg = (r['background_url'] ?? '') as String;
-        var changed = false;
+  /// 一次维护任务内复用文件名索引，不在任务之间缓存文件状态。
+  Future<List<int>> missingCovers(Map<int, String> paths) {
+    if (paths.isEmpty) return Future.value([]);
+    return Isolate.run(() {
+      final lookup = _MediaLookup(root);
+      return [
+        for (final entry in paths.entries)
+          if (entry.value.isEmpty ||
+              !File(_resolveStored(entry.value, lookup)).existsSync())
+            entry.key,
+      ];
+    });
+  }
 
-        if (cover.isNotEmpty &&
-            p.isAbsolute(cover) &&
-            !File(cover).existsSync()) {
-          final found = resolveStored(cover);
-          if (found != cover && File(found).existsSync()) {
-            cover = toStored(found);
-            changed = true;
-          }
-        }
-        if (bg.isNotEmpty && p.isAbsolute(bg) && !File(bg).existsSync()) {
-          final found = resolveStored(bg);
-          if (found != bg && File(found).existsSync()) {
-            bg = toStored(found);
-            changed = true;
-          }
-        }
-        if (changed) {
-          await db.update('games', {'cover_path': cover, 'background_url': bg},
-              where: 'id = ?', whereArgs: [id]);
-          fixed++;
-        }
+  Future<int> repairLegacyMediaPaths(Database db) async {
+    try {
+      final rows =
+          await db.rawQuery('SELECT id, cover_path, background_url FROM games '
+              "WHERE (cover_path LIKE '%:%' OR background_url LIKE '%:%')");
+      if (rows.isEmpty) return 0;
+      final repairs = await _findRepairs(rows);
+      if (repairs.isEmpty) return 0;
+      final batch = db.batch();
+      for (final (id, cover, bg, newCover, newBg) in repairs) {
+        // 扫描期间可能已由编辑页更换图片。
+        batch.update('games', {'cover_path': newCover, 'background_url': newBg},
+            where: 'id = ? AND cover_path = ? AND background_url = ?',
+            whereArgs: [id, cover, bg]);
       }
-    } catch (_) {}
-    return fixed;
+      final counts = await batch.commit();
+      return counts.cast<int>().fold<int>(0, (n, count) => n + count);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<List<(int, String, String, String, String)>> _findRepairs(
+          List<Map<String, Object?>> rows) =>
+      Isolate.run(() {
+        final lookup = _MediaLookup(root);
+        String repair(String value) {
+          if (value.isEmpty ||
+              !p.isAbsolute(value) ||
+              File(value).existsSync()) {
+            return value;
+          }
+          final found = _resolveStored(value, lookup);
+          return found != value && File(found).existsSync()
+              ? toStored(found)
+              : value;
+        }
+
+        final repairs = <(int, String, String, String, String)>[];
+        for (final r in rows) {
+          final cover = r['cover_path'] as String;
+          final bg = r['background_url'] as String;
+          final newCover = repair(cover);
+          final newBg = repair(bg);
+          if (cover != newCover || bg != newBg) {
+            repairs.add((r['id'] as int, cover, bg, newCover, newBg));
+          }
+        }
+        return repairs;
+      });
+}
+
+class _MediaLookup {
+  final String root;
+  _MediaLookup(this.root);
+  late final Map<String, String> byName = _scan();
+
+  Map<String, String> _scan() {
+    final index = <String, String>{};
+    for (final sub in const ['covers', 'play_path']) {
+      final dir = Directory(p.join(root, sub));
+      if (!dir.existsSync()) continue;
+      try {
+        for (final file in dir.listSync(recursive: true, followLinks: false)) {
+          if (file is File) index[p.basename(file.path)] ??= file.path;
+        }
+      } on FileSystemException {
+        // 无权访问的目录不影响其他目录的修复。
+      }
+    }
+    return index;
   }
 }

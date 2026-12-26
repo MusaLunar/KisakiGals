@@ -350,13 +350,9 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
   Widget _buildBody(BuildContext context, Map<String, Game> libIndex) {
     if (_loading && _detail == null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ProgressRing(),
-            const SizedBox(height: 12),
-            Text('正在聚合「${widget.seedGame.displayName}」多源百科资料…'),
-          ],
+        child: FluentArchivalLoader(
+          size: 24,
+          label: '正在加载百科资料…',
         ),
       );
     }
@@ -477,7 +473,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
                   final wide = constraints.maxWidth >= 620;
                   final coverWidget = Semantics(
                     button: true,
-                    label: '查看大图预览',
+                    label: '查看大图',
                     child: Tooltip(
                       message: '查看大图',
                       child: HoverButton(
@@ -595,32 +591,22 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
                         runSpacing: 8,
                         children: [
                           if (localId != null)
-                            FilledButton(
+                            FluentArchivalButton(
+                              icon: FluentIcons.checkmark_circle_16_filled,
                               onPressed: () => openGameDetail(context, localId),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    FluentIcons.checkmark_circle_16_filled,
-                                    size: 15,
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text('在库中查看'),
-                                ],
-                              ),
+                              child: const Text('在库中查看'),
                             )
                           else
-                            FilledButton(
+                            FluentArchivalButton(
                               onPressed:
                                   _adding ? null : () => _handleAdd(detail),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (_adding)
-                                    const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: ProgressRing(strokeWidth: 2),
+                                    const FluentArchivalLoader(
+                                      size: 13,
+                                      strokeWidth: 1.8,
                                     )
                                   else
                                     const Icon(
@@ -648,12 +634,14 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
                                   );
                                 }
                               },
-                              child: const Row(
+                              child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(FluentIcons.image_16_regular, size: 15),
-                                  SizedBox(width: 6),
-                                  Text('画廊大图'),
+                                  const Icon(FluentIcons.image_16_regular, size: 15),
+                                  const SizedBox(width: 6),
+                                  Text(detail.screenshots.isNotEmpty
+                                      ? '查看截图'
+                                      : '查看封面'),
                                 ],
                               ),
                             ),
@@ -788,30 +776,22 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
       ExplorePageTab.anime => _buildCrossMediaTab(
           context,
           title: '动画',
-          subtitle: '来自 Bangumi 的相关动画、OVA 与影视衍生条目',
           items: detail.animeList,
-          emptyTitle: '暂无关联动画记录',
         ),
       ExplorePageTab.music => _buildCrossMediaTab(
           context,
           title: '音乐',
-          subtitle: '原声集 OST、片头/片尾单曲、角色歌与广播剧',
           items: detail.musicList,
-          emptyTitle: '暂无关联音乐记录',
         ),
       ExplorePageTab.manga => _buildCrossMediaTab(
           context,
           title: '漫画',
-          subtitle: '改编漫画、四格与官方短篇合集',
           items: detail.mangaList,
-          emptyTitle: '暂无关联漫画记录',
         ),
       ExplorePageTab.novel => _buildCrossMediaTab(
           context,
           title: '轻小说',
-          subtitle: '外传小说、文库本与官方视觉设定书',
           items: detail.novelList,
-          emptyTitle: '暂无关联轻小说记录',
         ),
       ExplorePageTab.download => _buildDownloadTab(context, detail),
     };
@@ -869,7 +849,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
                 Text(
                   detail.summary.isNotEmpty
                       ? detail.summary
-                      : '暂无作品简介，可点击顶部刷新或参考各外部百科站点。',
+                      : '暂无作品简介',
                   style: theme.typography.body?.copyWith(height: 1.6),
                 ),
                 if (detail.tags.isNotEmpty) ...[
@@ -931,7 +911,6 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
         children: [
           FluentSectionHeader(
             title: '发行资料',
-            subtitle: '收录数字版、实体版、体验版与平台版本信息',
             icon: FluentIcons.calendar_16_regular,
             trailing: FluentBadge(text: '${detail.releases.length} 条'),
           ),
@@ -939,7 +918,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
           if (detail.releases.isEmpty)
             const FluentEmptyState(
               icon: FluentIcons.calendar_20_regular,
-              title: '暂无详细发行版本',
+              title: '暂无发行资料',
             )
           else
             Column(
@@ -1011,7 +990,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
           if (filtered.isEmpty)
             const FluentEmptyState(
               icon: FluentIcons.heart_16_regular,
-              title: '暂无符合条件的角色条目',
+              title: '暂无符合条件的角色',
             )
           else
             LayoutBuilder(
@@ -1125,7 +1104,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
           if (detail.credits.isEmpty)
             const FluentEmptyState(
               icon: FluentIcons.edit_16_regular,
-              title: '暂无制作人员分工信息',
+              title: '暂无制作人员信息',
             )
           else
             Column(
@@ -1178,7 +1157,6 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
         children: [
           FluentSectionHeader(
             title: '相关游戏',
-            subtitle: '点击条目直接在百科页中深入查看续作 / 前传 / FanDisc',
             icon: FluentIcons.games_24_regular,
             trailing: FluentBadge(text: '${detail.relatedGames.length} 部'),
           ),
@@ -1186,7 +1164,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
           if (detail.relatedGames.isEmpty)
             const FluentEmptyState(
               icon: FluentIcons.games_24_regular,
-              title: '暂无关联系列或衍生游戏',
+              title: '暂无相关游戏',
             )
           else
             LayoutBuilder(
@@ -1295,7 +1273,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const FluentSectionHeader(
-                  title: '宣传影片 / PV',
+                  title: '宣传片',
                   icon: FluentIcons.play_circle_16_regular,
                 ),
                 const SizedBox(height: 10),
@@ -1328,8 +1306,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               FluentSectionHeader(
-                title: '截图与 CG 画廊',
-                subtitle: '点击任意缩略图打开高清大图预览窗口',
+                title: '截图与 CG',
                 icon: FluentIcons.image_16_regular,
                 trailing: FluentBadge(text: '${shots.length} 张'),
               ),
@@ -1337,7 +1314,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
               if (shots.isEmpty)
                 const FluentEmptyState(
                   icon: FluentIcons.image_24_regular,
-                  title: '暂无画廊截图与预览 CG',
+                  title: '暂无截图或 CG',
                 )
               else
                 LayoutBuilder(
@@ -1385,9 +1362,7 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
   Widget _buildCrossMediaTab(
     BuildContext context, {
     required String title,
-    required String subtitle,
     required List<ExploreCrossMediaItem> items,
-    required String emptyTitle,
   }) {
     final theme = FluentTheme.of(context);
     return FluentSurfaceCard(
@@ -1397,14 +1372,13 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
         children: [
           FluentSectionHeader(
             title: title,
-            subtitle: subtitle,
             trailing: FluentBadge(text: '${items.length} 条'),
           ),
           const SizedBox(height: 12),
           if (items.isEmpty)
             FluentEmptyState(
               icon: FluentIcons.sparkle_24_regular,
-              title: emptyTitle,
+              title: '暂无相关$title',
             )
           else
             Column(
@@ -1450,7 +1424,6 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
               children: [
                 FluentSectionHeader(
                   title: '官方商城与外部站点',
-                  subtitle: '正版数字商店、官网与数据库链接（仅作外部跳转）',
                   icon: FluentIcons.globe_16_regular,
                   trailing: FluentBadge(text: '${storeAndSiteLinks.length} 个'),
                 ),
@@ -1775,7 +1748,9 @@ class _ExternalLinkCard extends StatelessWidget {
                 Text(link.label, style: theme.typography.bodyStrong),
                 const SizedBox(height: 2),
                 Text(
-                  link.subtitle.isNotEmpty ? '${link.subtitle} · $host' : host,
+                  link.subtitle.isNotEmpty
+                      ? '${link.subtitle}  /  $host'
+                      : host,
                   style: theme.typography.caption?.copyWith(
                     color: theme.textSecondary,
                   ),

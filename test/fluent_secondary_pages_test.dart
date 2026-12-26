@@ -104,6 +104,9 @@ void main() {
     expect(find.text('活跃天数'), findsOneWidget);
     expect(find.text('日均时长'), findsOneWidget);
     expect(find.text('千恋万花'), findsWidgets);
+    expect(find.textContaining('游玩最久　千恋万花'), findsOneWidget);
+    expect(find.textContaining('纯爱、催泪'), findsOneWidget);
+    expect(find.textContaining('故事不会跑'), findsNothing);
 
     // R18 badge appears strictly before score on rated game card
     final r18Dx = tester.getTopLeft(find.text('R18').first).dx;
@@ -150,12 +153,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 次'), findsOneWidget);
+    expect(find.text('本月概览'), findsNothing);
+    expect(find.text('暂无标签数据'), findsOneWidget);
 
     await tester.tap(find.text('本周'));
     await tester.pumpAndSettle();
 
     expect(find.text('9 次'), findsOneWidget);
     expect(find.text('校园'), findsOneWidget);
+    expect(find.text('本周概览'), findsOneWidget);
+    expect(find.textContaining('故事会一直陪着你'), findsNothing);
   });
 
   testWidgets('AiPage shows unconfigured InfoBar linking to SettingsSections.ai',
@@ -213,8 +220,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byType(ProgressRing), findsWidgets);
-    expect(find.text('正在结合游玩数据生成总结…'), findsOneWidget);
+    expect(find.byType(FluentArchivalLoader), findsWidgets);
+    expect(find.text('正在生成总结…'), findsOneWidget);
 
     controller.setTestState(
       AiState(
@@ -316,7 +323,8 @@ void main() {
 
     expect(find.byType(DropTarget), findsOneWidget);
     expect(find.text('本地游戏导入'), findsOneWidget);
-    expect(find.text('在线元信息刮削'), findsOneWidget);
+    expect(find.text('在线搜索'), findsOneWidget);
+    expect(find.text('输入关键词开始搜刮'), findsNothing);
     expect(find.byType(FluentSurfaceCard), findsWidgets);
 
     // Search query auto-populated from initialDropPath executable name

@@ -13,7 +13,6 @@ import 'core/paths.dart';
 import 'data/db.dart';
 import 'data/game_repository.dart';
 import 'data/metadata_cache.dart';
-import 'data/models.dart';
 import 'data/settings_store.dart';
 import 'scraping/metadata_fetcher.dart';
 import 'scraping/tag_translator.dart';
@@ -74,33 +73,19 @@ int lastCoverRefetch = 0;
 /// 背景补齐：对本地封面缺失的游戏，按平台记录的封面 URL 重新下载。
 /// 返回补回的封面数量；全程静默，失败不影响启动。
 Future<int> _refetchMissingCovers(AppServices s) async {
-  final games = await s.repo.allGames();
   var fixed = 0;
-  for (final g in games) {
-    if (g.id == null) continue;
-    final local = g.coverPath.isEmpty
-        ? ''
-        : s.paths.resolveStored(g.coverPath);
-    if (local.isNotEmpty && File(local).existsSync()) continue;
-    // 从平台记录里找一个可用封面 URL
-    List<SourceRecord> sources;
-    try {
-      sources = await s.repo.sourcesOf(g.id!);
-    } catch (_) {
-      continue;
-    }
-    final candidates = <String>[];
-    for (final src in sources) {
-      final url = CoverCandidates.extractCoverUrl(src.raw);
-      if (url.isNotEmpty) candidates.add(url);
-    }
-    if (candidates.isEmpty) continue;
-    for (final url in candidates.take(3)) {
-      final saved = await s.fetcher.downloadImage(url, 'game_${g.id}');
+  await for (final game in s.repo.missingCoverSources()) {
+    if (!s.ready) break;
+    final candidates = game.sources
+        .map((source) => CoverCandidates.extractCoverUrl(source.raw))
+        .where((url) => url.isNotEmpty)
+        .take(3);
+    for (final url in candidates) {
+      final saved = await s.fetcher.downloadImage(url, 'game_${game.id}');
       if (saved.isNotEmpty) {
-        g.coverPath = saved;
-        await s.repo.updateGame(g);
-        fixed++;
+        if (await s.repo.replaceMissingCover(game.id, game.path, saved)) {
+          fixed++;
+        }
         break;
       }
     }
@@ -173,21 +158,22 @@ class AppServices {
     s.accounts = AccountStore(s.db);
     s.tracker = PlaytimeTracker();
 
-    // 标签翻译资源
-    try {
-      final raw = await rootBundle.loadString('assets/data/vndb_tags_zh_cn.json');
-      TagTranslator.init(Map<String, dynamic>.from(jsonDecode(raw) as Map));
-    } catch (_) {}
+    Future<void> loadTranslations() async {
+      try {
+        final raw =
+            await rootBundle.loadString('assets/data/vndb_tags_zh_cn.json');
+        TagTranslator.init(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+      } catch (_) {}
+    }
 
     // 元数据刮削
     s.fetcher = MetadataFetcher(
         cache: MetadataCache(s.paths.cache), coversDir: s.paths.covers);
-    await s.fetcher.init(tokens: {
-      'vndb': await s.accounts.token('vndb') ?? '',
-      'bgm': await s.accounts.token('bgm') ?? '',
-      'hikarinagi': await s.accounts.token('hikarinagi') ?? '',
-      'kun': await s.accounts.token('kun') ?? '',
-    });
+    Future<void> initFetcher() async {
+      final tokens =
+          await s.accounts.tokens(const ['vndb', 'bgm', 'hikarinagi', 'kun']);
+      await s.fetcher.init(tokens: tokens);
+    }
 
     // 插件系统（无强制内置插件；支持从插件市场或本地 .zip 包按需安装）
     s.plugins = PluginManager(s.settings, s.paths.plugins);
@@ -198,7 +184,11 @@ class AppServices {
       onNotify: (msg, {bool error = false}) => showNotice(msg, error: error),
     );
     s.pluginContext = ctx;
-    await s.plugins.loadInstalled(ctx);
+    await Future.wait([
+      loadTranslations(),
+      initFetcher(),
+      s.plugins.loadInstalled(ctx),
+    ]);
 
     // 设备识别与路径重定位（换机/换盘导入数据库后自动找回游戏目录）
     s.relocator = PathRelocator(s.settings, s.repo);
@@ -237,8 +227,8 @@ class AppServices {
     // 3. 自动备份（每日一次，可在设置-数据中关闭）
     try {
       if (await s.settings.getBool(SettingsStore.kAutoBackup, def: true)) {
-        final svc = BackupService(
-            dbFile: s.paths.dbFile, backupsDir: s.paths.backups);
+        final svc =
+            BackupService(dbFile: s.paths.dbFile, backupsDir: s.paths.backups);
         final files = svc.list();
         if (files.isEmpty ||
             DateTime.now()
@@ -246,8 +236,8 @@ class AppServices {
                     .inHours >=
                 24) {
           await svc.backup(checkpointDb: s.db);
-          await svc.prune(
-              await s.settings.getInt(SettingsStore.kBackupKeep, 10));
+          await svc
+              .prune(await s.settings.getInt(SettingsStore.kBackupKeep, 10));
         }
       }
     } catch (_) {}
@@ -264,6 +254,7 @@ class AppServices {
   }
 
   Future<void> dispose() async {
+    _ready = false;
     tracker.stopTracking(saveSession: true);
     fetcher.dispose();
     await db.close();

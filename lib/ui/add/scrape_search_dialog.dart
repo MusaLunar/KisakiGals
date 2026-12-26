@@ -182,7 +182,7 @@ class _ScrapeSearchDialogState extends State<_ScrapeSearchDialog> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '刮削元数据 · ${widget.game.displayName}',
+                '刮削元数据 — ${widget.game.displayName}',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -202,7 +202,7 @@ class _ScrapeSearchDialogState extends State<_ScrapeSearchDialog> {
                       autofocus: true,
                       compact: true,
                       enabled: !busy,
-                      placeholder: '输入游戏名称（中文名 / 原名 / 别名均可）',
+                      placeholder: '输入中文名、原名或别名',
                       onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _search(),
                       onCleared: () {
@@ -295,39 +295,24 @@ class _ScrapeSearchDialogState extends State<_ScrapeSearchDialog> {
   Widget _buildBody(FluentThemeData theme) {
     if (_searching) {
       return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ProgressRing(),
-            SizedBox(height: 12),
-            Text('正在从多个数据源搜索…'),
-          ],
-        ),
+        child: FluentArchivalLoader(size: 22, label: '正在搜索…'),
       );
     }
     if (_applying) {
       return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ProgressRing(),
-            SizedBox(height: 12),
-            Text('正在整合元数据并应用到当前作品…'),
-          ],
-        ),
+        child: FluentArchivalLoader(size: 22, label: '正在更新游戏资料…'),
       );
     }
     if (!_hasSearched) {
       return const FluentEmptyState(
         icon: FluentIcons.search_24_regular,
-        title: '输入关键词并搜索',
-        message: '可按需筛选上方数据源，点击「搜索」获取跨平台分组候选',
+        title: '输入游戏名搜索',
       );
     }
     if (_searchError != null) {
       return FluentEmptyState(
         icon: FluentIcons.error_circle_24_regular,
-        title: '元信息搜索失败',
+        title: '搜索失败',
         message: _searchError!,
         action: FilledButton(
           onPressed: _search,
@@ -338,8 +323,8 @@ class _ScrapeSearchDialogState extends State<_ScrapeSearchDialog> {
     if (_groups.isEmpty) {
       return const FluentEmptyState(
         icon: FluentIcons.search_24_regular,
-        title: '没有找到匹配的作品',
-        message: '试试更换中文名、原名，或勾选更多数据源后再次搜索',
+        title: '没有找到匹配的游戏',
+        message: '可更换游戏名或选择更多数据源。',
       );
     }
 
@@ -439,14 +424,12 @@ class _ScrapeGroupExpander extends StatelessWidget {
                 if (g.developer.isNotEmpty || g.releaseDate.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      [
+                    child: FluentMetaRow(
+                      items: [
                         if (g.developer.isNotEmpty) '开发商：${g.developer}',
                         if (g.releaseDate.isNotEmpty) '发售：${g.releaseDate}',
-                      ].join(' · '),
-                      style: theme.typography.caption?.copyWith(
-                        color: theme.textSecondary,
-                      ),
+                      ],
+                      showHairlineDividers: true,
                     ),
                   ),
                 if (g.summary.isNotEmpty)

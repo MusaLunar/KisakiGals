@@ -98,7 +98,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       ..source = null
       ..favoriteOnly = false
       ..query = '';
-    _refresh();
+    applyLibraryFilter(ref);
   }
 
   void _openAddGame({String initialQuery = '', String? initialDropPath}) {
@@ -115,7 +115,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     if (paths.isEmpty) return;
 
     if (paths.length > 1) {
-      showNotice('已选取首个拖入项目进行识别，其余 ${paths.length - 1} 项已忽略');
+      showNotice('只导入第一项，已忽略其余 ${paths.length - 1} 项');
     }
 
     String query = '';
@@ -160,7 +160,6 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(libraryFilterProvider);
-    ref.watch(libraryVersionProvider);
     final games = ref.watch(gamesProvider);
     final allGames = ref.watch(allGamesProvider).valueOrNull;
     final layout = ref.watch(libraryLayoutProvider);
@@ -175,17 +174,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     }
 
     // 当筛选改变时自动裁剪不可见的勾选 ID，防止批量删除误删隐藏作品
-    final visibleIds = <int>{
-      for (final g in games.valueOrNull ?? const <Game>[])
-        if (g.id != null) g.id!,
-    };
-    if (_selected.isNotEmpty &&
-        visibleIds.isNotEmpty &&
-        !_selected.every(visibleIds.contains)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        setState(() => _selected.retainAll(visibleIds));
-      });
+    if (_selected.isNotEmpty && games.hasValue && !games.isLoading) {
+      final visibleIds = <int>{
+        for (final g in games.valueOrNull ?? const <Game>[])
+          if (g.id != null) g.id!,
+      };
+      if (!_selected.every(visibleIds.contains)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() => _selected.retainAll(visibleIds));
+        });
+      }
     }
 
     return ensureFluentTheme(
@@ -217,8 +216,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final subtitle = games.when(
       skipLoadingOnReload: true,
       data: (list) => (filter.hasActive && totalCount != null)
-          ? '显示 ${list.length} / 共 $totalCount 部作品'
-          : '共 ${list.length} 部作品',
+          ? '${list.length} / $totalCount 部'
+          : '共 ${list.length} 部',
       loading: () => '正在读取游戏库…',
       error: (_, __) => '游戏库读取失败',
     );
@@ -357,7 +356,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                                 onTap: () {
                                   if (filter.status == null) return;
                                   ref.read(libraryFilterProvider).status = null;
-                                  _refresh();
+                                  applyLibraryFilter(ref);
                                 },
                               ),
                               for (final s in PlayStatus.values) ...[
@@ -370,7 +369,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                                         filter.status == s ? null : s;
                                     ref.read(libraryFilterProvider).status =
                                         next;
-                                    _refresh();
+                                    applyLibraryFilter(ref);
                                   },
                                 ),
                               ],
@@ -385,7 +384,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                                   ref
                                       .read(libraryFilterProvider)
                                       .favoriteOnly = !filter.favoriteOnly;
-                                  _refresh();
+                                  applyLibraryFilter(ref);
                                 },
                               ),
                             ],
@@ -418,7 +417,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                               onChanged: (v) {
                                 if (v == null) return;
                                 ref.read(libraryFilterProvider).sort = v;
-                                _refresh();
+                                applyLibraryFilter(ref);
                               },
                             ),
                           ),
@@ -430,7 +429,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                     const SizedBox(height: 10),
                     _ActiveFilterChipsRow(
                       filter: filter,
-                      onChanged: _refresh,
+                      onChanged: () => applyLibraryFilter(ref),
                       onClearAll: _clearAllFilters,
                     ),
                   ],
@@ -462,28 +461,32 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                       ],
                     ),
                   ),
-                  if (_batchMode) ...[
-                    const SizedBox(height: 12),
-                    _BatchActionBar(
-                      selected: _selected,
-                      totalVisible: games.valueOrNull?.length ?? 0,
-                      busy: _batchBusy,
-                      onBusyChanged: (b) {
-                        if (mounted) setState(() => _batchBusy = b);
-                      },
-                      onSelectAll: (all) => setState(() {
-                        final list = ref.read(gamesProvider).valueOrNull ??
-                            const <Game>[];
-                        _selected.clear();
-                        if (all) {
-                          for (final g in list) {
-                            if (g.id != null) _selected.add(g.id!);
+                  CampfireUnfold(
+                    shown: _batchMode,
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _BatchActionBar(
+                        selected: _selected,
+                        totalVisible: games.valueOrNull?.length ?? 0,
+                        busy: _batchBusy,
+                        onBusyChanged: (b) {
+                          if (mounted) setState(() => _batchBusy = b);
+                        },
+                        onSelectAll: (all) => setState(() {
+                          final list = ref.read(gamesProvider).valueOrNull ??
+                              const <Game>[];
+                          _selected.clear();
+                          if (all) {
+                            for (final g in list) {
+                              if (g.id != null) _selected.add(g.id!);
+                            }
                           }
-                        }
-                      }),
-                      onDone: _exitBatchMode,
+                        }),
+                        onDone: _exitBatchMode,
+                      ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -495,7 +498,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 opacity: _draggingOver ? 1.0 : 0.0,
                 duration: disableAnim ? Duration.zero : FluentMotion.fast,
                 child: Container(
-                  color: Colors.black.withValues(alpha: theme.isDark ? 0.45 : 0.25),
+                  color: theme.dialogBarrierScrim,
                   alignment: Alignment.center,
                   child: FluentAcrylicPanel(
                     radius: 12,
@@ -525,12 +528,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            '释放鼠标以识别并入库',
+                            '松开以添加游戏',
                             style: theme.typography.subtitle,
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '支持拖入 .exe / .lnk / 游戏目录',
+                            '支持 .exe、.lnk 和游戏文件夹',
                             style: theme.typography.caption?.copyWith(
                               color: theme.textSecondary,
                             ),
@@ -563,7 +566,6 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             return FluentEmptyState(
               icon: FluentIcons.search_24_regular,
               title: '没有符合条件的游戏',
-              message: '试试调整筛选条件，或清空搜索关键词',
               action: Button(
                 onPressed: _clearAllFilters,
                 child: const Text('清除全部筛选'),
@@ -572,8 +574,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           }
           return FluentEmptyState(
             icon: FluentIcons.games_24_regular,
-            title: '游戏库还是空的',
-            message: '点击「添加游戏」或直接拖入 .exe / 文件夹收录第一部作品',
+            title: '游戏库为空',
+            message: '可直接拖入 .exe、.lnk 或游戏文件夹',
             action: FilledButton(
               onPressed: () => _openAddGame(),
               child: const Text('添加游戏'),
@@ -660,7 +662,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       error: (_, __) => FluentEmptyState(
         icon: FluentIcons.error_circle_24_regular,
         title: '游戏库读取失败',
-        message: '读取本地数据库时遇到异常，请尝试重新加载',
+        message: '无法读取本地数据库',
         action: Button(
           onPressed: _refresh,
           child: const Text('重试'),
@@ -822,13 +824,7 @@ class _BatchActionBar extends ConsumerWidget {
     try {
       final repo = tryAppServices()?.repo;
       if (repo != null) {
-        for (final id in ids) {
-          final g = await repo.getGame(id);
-          if (g != null && g.isFavorite != fav) {
-            g.isFavorite = fav;
-            await repo.updateGame(g);
-          }
-        }
+        await repo.setFavorites(ids, fav);
       }
       if (!context.mounted) return;
       bumpLibrary(ref);
@@ -861,7 +857,8 @@ class _BatchActionBar extends ConsumerWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                if (busy) const SizedBox(width: 14, height: 14, child: ProgressRing()),
+                if (busy)
+                  const FluentArchivalLoader(size: 14, strokeWidth: 1.8),
                 Button(
                   onPressed: busy || totalVisible == 0
                       ? null
@@ -885,13 +882,7 @@ class _BatchActionBar extends ConsumerWidget {
                           try {
                             final repo = tryAppServices()?.repo;
                             if (repo != null) {
-                              for (final id in ids) {
-                                final g = await repo.getGame(id);
-                                if (g != null) {
-                                  g.playStatus = s;
-                                  await repo.updateGame(g);
-                                }
-                              }
+                              await repo.setPlayStatus(ids, s);
                             }
                             if (!context.mounted) return;
                             bumpLibrary(ref);
@@ -930,9 +921,7 @@ class _BatchActionBar extends ConsumerWidget {
                     try {
                       final repo = tryAppServices()?.repo;
                       if (repo != null) {
-                        for (final id in ids) {
-                          await repo.deleteGame(id);
-                        }
+                        await repo.deleteGames(ids);
                       }
                       if (!context.mounted) return;
                       bumpLibrary(ref);

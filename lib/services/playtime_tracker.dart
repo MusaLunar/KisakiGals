@@ -18,8 +18,15 @@ import 'window_capture.dart';
 class PlaytimeTracker {
   Timer? _timer;
   Timer? _hotkeyTimer;
+  Timer? _topmostBurstTimer;
   final _controller = StreamController<PlaySessionEnd>.broadcast();
   final _captureController = StreamController<PlayPathCaptureEvent>.broadcast();
+
+  /// 可注入的 Win32 取消置顶、进程枚举与前台 PID 钩子（默认走原生实现，测试可替换）。
+  ({int matchedWindows, int clearedWindows}) Function(Set<int> pids)?
+      onClearTopmost;
+  List<ProcInfo> Function()? enumerateProcessesFn;
+  int Function()? foregroundPidFn;
 
   /// 会话结束事件流。
   Stream<PlaySessionEnd> get onSessionEnd => _controller.stream;
@@ -32,6 +39,12 @@ class PlaytimeTracker {
   bool _hotkeyWasDown = false;
   bool _capturingShot = false;
   DateTime? _lastShotAt;
+
+  bool _disableTopmost = false;
+  bool _keepDisableTopmost = false;
+  bool _oneShotTopmostDone = false;
+  int _oneShotWindowSeenPasses = 0;
+  int _topmostBurstTicks = 0;
 
   /// 存档写入监视：游戏运行期间「往哪些目录写过文件」是识别存档目录的最强
   /// 证据，因此在会话的开始/结束处跟着启停（UI 从 SaveWriteWatcher.lastHits 读）。
@@ -91,12 +104,58 @@ class PlaytimeTracker {
     } catch (_) {}
   }
 
+  List<ProcInfo> _enumerateProcesses() =>
+      (enumerateProcessesFn ?? enumerateProcesses)();
+
+  int _foregroundPid() => (foregroundPidFn ?? foregroundPid)();
+
+  ({int matchedWindows, int clearedWindows}) _clearTopmost(Set<int> pids) =>
+      (onClearTopmost ?? WindowCaptureService.clearTopmostForPids)(pids);
+
+  /// 运行时更新「取消置顶持续守护」全局设置（设置页修改时立即生效）。
+  void reloadKeepDisableTopmost(bool keepGuard) {
+    _keepDisableTopmost = keepGuard;
+    if (keepGuard && _disableTopmost) {
+      _oneShotTopmostDone = false;
+    }
+  }
+
+  /// 游戏正在运行时切换「取消游戏置顶」开关，立即更新会话策略并在开启时马上执行一次取消置顶。
+  ({int matchedWindows, int clearedWindows}) updateDisableTopmostForActiveGame(
+    int gameId, {
+    required bool enabled,
+    required bool keepGuard,
+  }) {
+    if (_gameId != gameId) {
+      return (matchedWindows: 0, clearedWindows: 0);
+    }
+    _disableTopmost = enabled;
+    _keepDisableTopmost = keepGuard;
+    _oneShotTopmostDone = false;
+    _oneShotWindowSeenPasses = 0;
+    if (!enabled) {
+      _topmostBurstTimer?.cancel();
+      _topmostBurstTimer = null;
+      return (matchedWindows: 0, clearedWindows: 0);
+    }
+    final pids = _matchedPidsNow();
+    final res = pids.isEmpty
+        ? (matchedWindows: 0, clearedWindows: 0)
+        : _clearTopmost(pids);
+    if (!keepGuard && res.matchedWindows > 0) {
+      _oneShotTopmostDone = true;
+    } else if (pids.isEmpty || res.matchedWindows == 0) {
+      _startTopmostBurst();
+    }
+    return res;
+  }
+
   /// 立即复核当前跟踪的游戏进程是否仍在后台存活。
   /// 若已捕获过进程但此时进程已全部退出，则立即结算结束跟踪并返回 false，
   /// 避免在 3 秒轮询宽限期内误拦用户的新启动操作。
   bool refreshAndCheckActive() {
     if (_gameId == null) return false;
-    final procs = enumerateProcesses();
+    final procs = _enumerateProcesses();
     final matched = <int>{};
     for (final p in procs) {
       if (_watchNames.contains(p.exeFile.toLowerCase())) {
@@ -129,12 +188,19 @@ class PlaytimeTracker {
     required String exePath,
     required String directory,
     required TimeTrackingMode mode,
+    bool disableTopmost = false,
+    bool keepDisableTopmost = false,
   }) {
     stopTracking(saveSession: true);
     _trackingEpoch++;
     final epoch = _trackingEpoch;
     _gameId = gameId;
     _mode = mode;
+    _disableTopmost = disableTopmost;
+    _keepDisableTopmost = keepDisableTopmost;
+    _oneShotTopmostDone = false;
+    _oneShotWindowSeenPasses = 0;
+    _topmostBurstTicks = 0;
     _startedAt = DateTime.now();
     _countedSeconds = 0;
     _misses = 0;
@@ -152,6 +218,55 @@ class PlaytimeTracker {
 
     _timer = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
     _syncHotkeyTimer();
+    if (_disableTopmost) {
+      _startTopmostBurst();
+    }
+  }
+
+  void _startTopmostBurst() {
+    _topmostBurstTimer?.cancel();
+    _topmostBurstTicks = 0;
+    if (_gameId == null || !_disableTopmost) return;
+    _topmostBurstTimer = Timer.periodic(
+      const Duration(milliseconds: 400),
+      (_) => _pollTopmostBurst(),
+    );
+  }
+
+  void _pollTopmostBurst() {
+    if (_gameId == null || !_disableTopmost) {
+      _topmostBurstTimer?.cancel();
+      _topmostBurstTimer = null;
+      return;
+    }
+    _topmostBurstTicks++;
+    final pids = _matchedPidsNow();
+    if (pids.isNotEmpty) {
+      _applyDisableTopmostPass(pids);
+    }
+    // 启动高频探测最多持续 12 秒（30 * 400ms）；一次性模式在窗口稳定清除后提前结束
+    if ((!_keepDisableTopmost && _oneShotTopmostDone) ||
+        _topmostBurstTicks >= 30) {
+      _topmostBurstTimer?.cancel();
+      _topmostBurstTimer = null;
+    }
+  }
+
+  void _applyDisableTopmostPass(Set<int> pids) {
+    if (!_disableTopmost || pids.isEmpty) return;
+    if (!_keepDisableTopmost && _oneShotTopmostDone) return;
+
+    final res = _clearTopmost(pids);
+    if (!_keepDisableTopmost && res.matchedWindows > 0) {
+      _oneShotWindowSeenPasses++;
+      // 首次看到可见游戏窗口后再宽限补扫 4 次（约 1.6s）以覆盖「先开窗再切全屏置顶」的引擎，
+      // 随后结束一次性拦截，会话剩余期间不再持续干预。
+      if (_oneShotWindowSeenPasses >= 5) {
+        _oneShotTopmostDone = true;
+        _topmostBurstTimer?.cancel();
+        _topmostBurstTimer = null;
+      }
+    }
   }
 
   void _pollCaptureHotkey() {
@@ -175,7 +290,7 @@ class PlaytimeTracker {
     }
 
     // 仅在游戏本身或本应用处于前台时响应快捷键，避免误截其他软件操作中的 F12
-    final fgPid = foregroundPid();
+    final fgPid = _foregroundPid();
     final matched = _matchedPidsNow();
     if (fgPid != pid && !matched.contains(fgPid)) {
       return;
@@ -188,7 +303,7 @@ class PlaytimeTracker {
   Set<int> _matchedPidsNow() {
     if (_lastMatchedPids.isNotEmpty) return _lastMatchedPids;
     if (_watchNames.isEmpty) return const {};
-    final procs = enumerateProcesses();
+    final procs = _enumerateProcesses();
     final found = <int>{};
     for (final proc in procs) {
       if (_watchNames.contains(proc.exeFile.toLowerCase())) {
@@ -275,7 +390,7 @@ class PlaytimeTracker {
   }
 
   void _tick() {
-    final procs = enumerateProcesses();
+    final procs = _enumerateProcesses();
     final matched = <int>{};
     for (final p in procs) {
       if (_watchNames.contains(p.exeFile.toLowerCase())) {
@@ -287,8 +402,11 @@ class PlaytimeTracker {
       _lastMatchedPids = matched;
       _sawProcess = true;
       _misses = 0;
+      if (_disableTopmost && (_keepDisableTopmost || !_oneShotTopmostDone)) {
+        _applyDisableTopmostPass(matched);
+      }
       final counting = _mode == TimeTrackingMode.elapsed ||
-          matched.contains(foregroundPid());
+          matched.contains(_foregroundPid());
       if (counting) {
         _countedSeconds += 2;
       }
@@ -313,7 +431,14 @@ class PlaytimeTracker {
     _timer = null;
     _hotkeyTimer?.cancel();
     _hotkeyTimer = null;
+    _topmostBurstTimer?.cancel();
+    _topmostBurstTimer = null;
     _hotkeyWasDown = false;
+    _disableTopmost = false;
+    _keepDisableTopmost = false;
+    _oneShotTopmostDone = false;
+    _oneShotWindowSeenPasses = 0;
+    _topmostBurstTicks = 0;
     // 监视器自己会取消定时器并补最后一轮扫描，命中记入 lastHits；
     // 这里不 await（stopTracking 是同步 API，且它绝不抛异常）
     unawaited(saveWatcher.stop());

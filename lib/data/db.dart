@@ -1,7 +1,6 @@
 /// SQLite 打开与 schema 迁移。
 library;
 
-
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const int kSchemaVersion = 5;
@@ -69,11 +68,11 @@ Future<Database> openAppDb(String dbPath, {Database? inMemoryForTest}) async {
         }
       },
       onOpen: (db) async {
+        final batch = db.batch();
         for (final idx in kPerformanceIndexes) {
-          try {
-            await db.execute(idx);
-          } catch (_) {}
+          batch.execute(idx);
         }
+        await batch.commit(noResult: true, continueOnError: true);
       },
     ),
   );
@@ -83,6 +82,11 @@ const List<String> kPerformanceIndexes = [
   'CREATE INDEX IF NOT EXISTS idx_games_status ON games(play_status)',
   'CREATE INDEX IF NOT EXISTS idx_games_last_played ON games(last_played_at)',
   'CREATE INDEX IF NOT EXISTS idx_games_created ON games(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_tags_search ON game_tags(game_id, tag)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_totals ON game_sessions(date, hour, seconds, game_id)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_recent ON game_sessions(start_ts DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_daily_totals ON daily_stats(date, game_id, seconds)',
+  'CREATE INDEX IF NOT EXISTS idx_rated_recent ON games(updated_at DESC) WHERE user_rating > 0',
   'CREATE INDEX IF NOT EXISTS idx_games_fav ON games(is_favorite)',
   'CREATE INDEX IF NOT EXISTS idx_sources_game ON game_sources(game_id)',
   'CREATE INDEX IF NOT EXISTS idx_sources_lookup ON game_sources(source, source_id)',

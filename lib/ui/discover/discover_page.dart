@@ -243,7 +243,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
           final accent = theme.accentInk;
           final filterCount = _activeFilterCount(filter);
           final isLoading = feedAsync.isLoading;
-          final subtitle = '${filter.source.label} · ${filter.summary}';
 
           return ScaffoldPage(
             padding: EdgeInsets.zero,
@@ -259,15 +258,10 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('探索', style: theme.typography.title),
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: theme.typography.caption?.copyWith(
-                              color: theme.textSecondary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                          const SizedBox(height: 3),
+                          FluentMetaRow(
+                            items: [filter.source.label, filter.summary],
+                            showHairlineDividers: true,
                           ),
                         ],
                       ),
@@ -429,7 +423,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                 focusNode: _searchFocus,
                 maxWidth: 420,
                 shortcutHint: 'Ctrl+F',
-                placeholder: '搜索全网百科：作品名 / 原名（输入过滤，回车全网检索）',
+                placeholder: '输入游戏名筛选列表，回车在线搜索',
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _submitSearch(),
                 onCleared: _clearSearch,
@@ -537,17 +531,11 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   ) {
     if (feedAsync.isLoading && !feedAsync.hasValue) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ProgressRing(),
-            const SizedBox(height: 12),
-            Text(
-              filter.searching
-                  ? '正在搜索「${filter.keyword}」…'
-                  : '正在拉取 ${filter.source.label} 榜单…',
-            ),
-          ],
+        child: FluentArchivalLoader(
+          size: 24,
+          label: filter.searching
+              ? '正在搜索「${filter.keyword}」…'
+              : '正在加载 ${filter.source.label} 榜单…',
         ),
       );
     }
@@ -567,7 +555,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
 
     final data = feedAsync.valueOrNull;
     if (data == null || (data.filterKey != filter.key && feedAsync.isLoading)) {
-      return const Center(child: ProgressRing());
+      return const Center(child: FluentArchivalLoader(size: 24));
     }
 
     final visible = _filterLoaded(data.items, filter);
@@ -576,15 +564,14 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       if (typed.isNotEmpty && typed != filter.keyword) {
         return FluentEmptyState(
           icon: FluentIcons.search_24_regular,
-          title: '当前已加载条目中无「$typed」',
-          message: '上方输入仅过滤当前已加载列表，点击下方可直接向 ${filter.source.label} 发起全网搜索。',
+          title: '当前列表中没有「$typed」',
           action: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               FilledButton(
                 onPressed: _submitSearch,
-                child: Text('全网搜索「$typed」'),
+                child: Text('在 ${filter.source.label} 搜索'),
               ),
               Button(
                 onPressed: _clearSearch,
@@ -598,8 +585,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
         icon: FluentIcons.compass_northwest_16_regular,
         title: filter.searching ? '未搜索到相关作品' : '当前条件下暂无作品',
         message: filter.searching
-            ? '尝试使用日文原名、简写或切换右侧「仅全年龄 / 含 R18」设置。'
-            : '尝试放宽评分下限、年份范围或切换至 VNDB / Bangumi。',
+            ? '可换用原名或调整内容分级。'
+            : '可调整评分、年份或数据源。',
         action: filter.searching
             ? FilledButton(
                 onPressed: _clearSearch,
@@ -692,17 +679,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     if (data.preloading) {
       return const FluentSurfaceCard(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: ProgressRing(strokeWidth: 2),
-            ),
-            SizedBox(width: 10),
-            Text('加载下一页…'),
-          ],
+        child: Center(
+          child: FluentArchivalLoader(size: 16, strokeWidth: 2, label: '加载下一页…'),
         ),
       );
     }
@@ -744,7 +722,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       onTap: () => ref.read(discoverFeedProvider.notifier).loadMore(),
       child: Center(
         child: Text(
-          '继续加载更多',
+          '加载更多',
           style: theme.typography.bodyStrong?.copyWith(color: theme.accentInk),
         ),
       ),
@@ -876,8 +854,8 @@ class _DiscoverGameCard extends StatelessWidget {
                   top: 6,
                   child: FluentBadge(
                     text: game.source.toUpperCase(),
-                    foreground: Colors.white,
-                    background: Colors.black.withValues(alpha: 0.62),
+                    foreground: theme.mediaBadgeFg,
+                    background: theme.mediaBadgeBg,
                   ),
                 ),
                 if (year.isNotEmpty)
@@ -886,8 +864,8 @@ class _DiscoverGameCard extends StatelessWidget {
                     top: 6,
                     child: FluentBadge(
                       text: year,
-                      foreground: Colors.white,
-                      background: Colors.black.withValues(alpha: 0.62),
+                      foreground: theme.mediaBadgeFg,
+                      background: theme.mediaBadgeBg,
                     ),
                   ),
               ],
@@ -947,11 +925,7 @@ class _DiscoverGameCard extends StatelessWidget {
                     ),
                   ),
                   child: adding
-                      ? const SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: ProgressRing(strokeWidth: 2),
-                        )
+                      ? const FluentArchivalLoader(size: 12, strokeWidth: 1.8)
                       : const Text('入库'),
                 ),
             ],
@@ -1024,7 +998,9 @@ class _DiscoverGameListTile extends StatelessWidget {
                 ],
                 const SizedBox(height: 4),
                 Text(
-                  subParts.isEmpty ? game.source.toUpperCase() : subParts.join(' · '),
+                  subParts.isEmpty
+                      ? game.source.toUpperCase()
+                      : subParts.join('  /  '),
                   style: theme.typography.caption?.copyWith(
                     color: theme.textSecondary,
                   ),
@@ -1053,11 +1029,7 @@ class _DiscoverGameListTile extends StatelessWidget {
             FilledButton(
               onPressed: adding ? null : onAdd,
               child: adding
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: ProgressRing(strokeWidth: 2),
-                    )
+                  ? const FluentArchivalLoader(size: 14, strokeWidth: 1.8)
                   : const Text('入库'),
             ),
         ],

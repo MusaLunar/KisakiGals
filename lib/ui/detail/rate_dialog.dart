@@ -50,7 +50,8 @@ Future<bool> showRateGameDialog(
     RawDialogRoute<bool>(
       barrierDismissible: true,
       barrierLabel: '关闭评分弹窗',
-      barrierColor: const Color(0x7A000000),
+      barrierColor: FluentTheme.maybeOf(context)?.dialogBarrierScrim ??
+          Colors.black.withValues(alpha: 0.5),
       pageBuilder: (dialogCtx, _, __) => ensureFluentScope(
         context,
         Center(
@@ -456,15 +457,15 @@ class _RateGameDialogState extends State<_RateGameDialog> {
               Checkbox(
                 checked: _markAsPlayed,
                 onChanged: (v) => setState(() => _markAsPlayed = v ?? true),
-                content: const Text('保存评分后同时将游玩状态设为「已玩过」'),
+                content: const Text('同时标记为「玩过」'),
               ),
             ],
             const SizedBox(height: 14),
             InfoLabel(
-              label: '短评 / 游玩感想',
+              label: '短评',
               child: TextBox(
                 controller: _reviewCtrl,
-                placeholder: '记录通关后的核心感受、剧本亮点或避雷点…',
+                placeholder: '写下游玩感想',
                 minLines: 3,
                 maxLines: 5,
               ),
@@ -473,13 +474,9 @@ class _RateGameDialogState extends State<_RateGameDialog> {
               const SizedBox(height: 14),
               const Row(
                 children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: ProgressRing(strokeWidth: 2),
-                  ),
+                  FluentArchivalLoader(size: 13, strokeWidth: 1.8),
                   SizedBox(width: 8),
-                  Text('正在加载平台关联状态…'),
+                  Text('正在加载关联平台…'),
                 ],
               ),
             ] else if (syncable.isNotEmpty) ...[
@@ -563,11 +560,7 @@ class _RateGameDialogState extends State<_RateGameDialog> {
               ? const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: ProgressRing(strokeWidth: 2),
-                    ),
+                    FluentArchivalLoader(size: 13, strokeWidth: 1.8),
                     SizedBox(width: 6),
                     Text('保存中…'),
                   ],

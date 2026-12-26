@@ -133,7 +133,7 @@ class DiscoverFilter {
   /// 是否处于关键词搜索（而不是榜单浏览）。
   bool get searching => keyword.isNotEmpty;
 
-  /// 一行摘要，例如「按评分 · 评分 ≥ 8 · 2015-2024」。
+  /// 一行摘要，例如「按评分 / 评分 ≥ 8 / 2015-2024」。
   String get summary {
     final parts = <String>[
       // 关键词搜索时两个源都按各自的相关度排，此时说「按评分」是错的
@@ -149,7 +149,7 @@ class DiscoverFilter {
     }
     if (onlySfw) parts.add('仅全年龄');
     if (parts.length == 1) parts.add('未筛选');
-    return parts.join(' · ');
+    return parts.join(' / ');
   }
 
   String? get _yearLabel {

@@ -92,10 +92,12 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
   final _statusFlyoutCtrl = FlyoutController();
   int _tabIndex = 0;
   int _backupReloadEpoch = 0;
+  bool _disableTopmost = false;
 
   @override
   void initState() {
     super.initState();
+    _loadDisableTopmost();
     if (widget.scrollToPlayPath) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -108,6 +110,25 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
           );
         }
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant GameDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gameId != widget.gameId) {
+      _loadDisableTopmost();
+    }
+  }
+
+  Future<void> _loadDisableTopmost() async {
+    final services = tryAppServices();
+    if (services == null) return;
+    final enabled =
+        await services.settings.disableTopmostForGame(widget.gameId);
+    if (!mounted) return;
+    if (_disableTopmost != enabled) {
+      setState(() => _disableTopmost = enabled);
     }
   }
 
@@ -213,19 +234,11 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                   ),
                 if (showFavorite && loadedGame != null) ...[
                   const SizedBox(width: 6),
-                  Tooltip(
-                    message: loadedGame.isFavorite ? '取消收藏' : '加入收藏',
-                    child: IconButton(
-                      icon: Icon(
-                        loadedGame.isFavorite
-                            ? FluentIcons.heart_16_filled
-                            : FluentIcons.heart_16_regular,
-                        size: 16,
-                        color:
-                            loadedGame.isFavorite ? theme.favoriteInk : null,
-                      ),
-                      onPressed: () => _toggleFavorite(loadedGame),
-                    ),
+                  FluentFavoriteButton(
+                    favorite: loadedGame.isFavorite,
+                    chipStyle: false,
+                    tooltip: loadedGame.isFavorite ? '取消收藏' : '加入收藏',
+                    onTap: () => _toggleFavorite(loadedGame),
                   ),
                 ],
               ],
@@ -240,7 +253,9 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
       if (gameAsync.isLoading) {
         return buildSubpageFrame(
           titleText: '加载中…',
-          child: const Center(child: ProgressRing()),
+          child: const Center(
+            child: FluentArchivalLoader(size: 24, label: '正在加载作品档案…'),
+          ),
         );
       }
       return buildSubpageFrame(
@@ -249,7 +264,7 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
           child: FluentEmptyState(
             icon: FluentIcons.games_24_regular,
             title: '未找到该作品',
-            message: '该游戏可能已被移出库，或数据尚未加载完成。',
+            message: '游戏可能已移出游戏库或尚未加载。',
             action: FilledButton(
               onPressed: _navigateBackToLibrary,
               child: const Text('返回游戏库'),
@@ -525,42 +540,25 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
           Row(
             children: [
               isTracking
-                  ? Button(
-                      style: ButtonStyle(
-                        backgroundColor:
-                            WidgetStatePropertyAll(theme.dangerFill),
-                        foregroundColor:
-                            const WidgetStatePropertyAll(Colors.white),
-                      ),
+                  ? FluentArchivalButton(
+                      variant: FluentArchivalButtonVariant.destructive,
+                      icon: FluentIcons.stop_16_filled,
                       onPressed: () => stopActiveGameSession(ref),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(FluentIcons.stop_16_filled, size: 15),
-                          SizedBox(width: 6),
-                          Text('停止会话'),
-                        ],
-                      ),
+                      child: const Text('停止计时'),
                     )
-                  : Tooltip(
-                      message: hasExe ? '直接启动游戏并计时' : '尚未设置可执行文件，点击引导配置',
-                      child: FilledButton(
-                        onPressed: () {
-                          if (!hasExe) {
-                            showEditGameDialog(context, ref, game);
-                            return;
-                          }
-                          GameLaunchService.launchAndTrack(game, ref);
-                        },
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(FluentIcons.play_16_filled, size: 15),
-                            const SizedBox(width: 6),
-                            Text(hasExe ? '启动游戏' : '配置启动程序'),
-                          ],
-                        ),
-                      ),
+                  : FluentArchivalButton(
+                      variant: FluentArchivalButtonVariant.primary,
+                      icon: FluentIcons.play_16_filled,
+                      tooltip:
+                          hasExe ? '启动游戏并计时' : '请先设置启动程序',
+                      onPressed: () {
+                        if (!hasExe) {
+                          showEditGameDialog(context, ref, game);
+                          return;
+                        }
+                        GameLaunchService.launchAndTrack(game, ref);
+                      },
+                      child: Text(hasExe ? '启动游戏' : '配置启动程序'),
                     ),
               const SizedBox(width: 8),
               Expanded(
@@ -615,11 +613,27 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                       ),
                       onPressed: () => _toggleLocaleEmulatorMode(game),
                     ),
+                    CommandBarButton(
+                      closeAfterClick: false,
+                      icon: const Icon(FluentIcons.pin_off_16_regular),
+                      label: const Text(
+                        '取消游戏置顶',
+                        key: ValueKey('detail_untopmost_toggle_item'),
+                      ),
+                      trailing: IgnorePointer(
+                        child: ToggleSwitch(
+                          key: const ValueKey('detail_untopmost_toggle_switch'),
+                          checked: _disableTopmost,
+                          onChanged: (_) {},
+                        ),
+                      ),
+                      onPressed: () => _toggleDisableTopmost(game),
+                    ),
                     const CommandBarSeparator(),
                     CommandBarButton(
                       closeAfterClick: false,
                       icon: const Icon(FluentIcons.search_16_regular),
-                      label: const Text('重新搜刮'),
+                      label: const Text('重新刮削'),
                       onPressed: () => showScrapeSearchDialog(context, ref, game),
                     ),
                     CommandBarButton(
@@ -717,6 +731,39 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
       }
     }
     showNotice('已为「${game.displayName}」开启 LE 转区启动');
+  }
+
+  Future<void> _toggleDisableTopmost(Game game) async {
+    final enable = !_disableTopmost;
+    if (mounted) setState(() => _disableTopmost = enable);
+    final services = tryAppServices();
+    final gid = game.id ?? widget.gameId;
+    if (services != null) {
+      await services.settings.setDisableTopmostForGame(gid, enable);
+      final keepGuard = await services.settings.keepDisableTopmost();
+      final res = services.tracker.updateDisableTopmostForActiveGame(
+        gid,
+        enabled: enable,
+        keepGuard: keepGuard,
+      );
+      if (!enable) {
+        showNotice('已关闭「${game.displayName}」的取消游戏置顶');
+        return;
+      }
+      if (services.tracker.trackedGameId == gid) {
+        if (res.clearedWindows > 0) {
+          showNotice('已取消「${game.displayName}」当前窗口置顶');
+        } else {
+          showNotice('已为「${game.displayName}」开启取消游戏置顶');
+        }
+        return;
+      }
+    }
+    showNotice(
+      enable
+          ? '已为「${game.displayName}」开启取消游戏置顶（下次启动生效）'
+          : '已关闭「${game.displayName}」的取消游戏置顶',
+    );
   }
 
   void _openStatusMenu(Game game) {
@@ -926,98 +973,87 @@ class _DetailPivotTabs extends StatelessWidget {
 
     final tabs = [
       (0, '游玩路径', FluentIcons.timeline_20_regular, playPathCount),
-      (1, '档案与标签', FluentIcons.document_16_regular, null),
-      (2, '会话与存档', FluentIcons.history_16_regular, null),
+      (1, '资料与标签', FluentIcons.document_16_regular, null),
+      (2, '记录与存档', FluentIcons.history_16_regular, null),
     ];
 
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: theme.resources.controlFillColorSecondary,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: theme.surfaceStroke),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final t in tabs)
-            Semantics(
-              button: true,
-              selected: index == t.$1,
-              label: t.$2,
-              child: HoverButton(
-                cursor: SystemMouseCursors.click,
-                onPressed: () => onChanged(t.$1),
-                builder: (context, states) {
-                  final active = index == t.$1;
-                  final bg = active
-                      ? (theme.isDark
-                          ? const Color(0xFF383838)
-                          : const Color(0xFFFFFFFF))
-                      : states.isPressed
-                          ? theme.subtlePressed
-                          : states.isHovered
-                              ? theme.subtleHover
-                              : Colors.transparent;
-                  return FocusBorder(
-                    focused: states.isFocused,
-                    renderOutside: false,
-                    child: AnimatedContainer(
-                      duration: disableAnim ? Duration.zero : FluentMotion.fast,
-                      curve: FluentMotion.enterCurve,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: bg,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color:
-                              active ? theme.surfaceStroke : Colors.transparent,
+    return CampfireSlidingPillTrack(
+      selectedIndex: index,
+      outerRadius: 8,
+      pillRadius: 6,
+      children: [
+        for (final t in tabs)
+          Semantics(
+            button: true,
+            selected: index == t.$1,
+            label: t.$2,
+            child: HoverButton(
+              cursor: SystemMouseCursors.click,
+              onPressed: () => onChanged(t.$1),
+              builder: (context, states) {
+                final active = index == t.$1;
+                final bg = active
+                    ? Colors.transparent
+                    : states.isPressed
+                        ? theme.subtlePressed
+                        : states.isHovered
+                            ? theme.subtleHover
+                            : Colors.transparent;
+                return FocusBorder(
+                  focused: states.isFocused,
+                  renderOutside: false,
+                  child: AnimatedContainer(
+                    duration: disableAnim ? Duration.zero : FluentMotion.fast,
+                    curve: FluentMotion.softCurve,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.transparent),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          t.$3,
+                          size: 15,
+                          color: active ? accent : theme.textSecondary,
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            t.$3,
-                            size: 15,
-                            color: active ? accent : theme.textSecondary,
+                        const SizedBox(width: 6),
+                        Text(
+                          t.$2,
+                          style: theme.typography.body?.copyWith(
+                            fontWeight:
+                                active ? FontWeight.w600 : FontWeight.w500,
+                            color: active
+                                ? theme.textPrimary
+                                : theme.textSecondary,
                           ),
+                        ),
+                        if (t.$4 != null && t.$4! > 0) ...[
                           const SizedBox(width: 6),
                           Text(
-                            t.$2,
-                            style: theme.typography.body?.copyWith(
-                              fontWeight:
-                                  active ? FontWeight.w600 : FontWeight.w500,
-                              color: active
-                                  ? theme.textPrimary
-                                  : theme.textSecondary,
+                            '${t.$4}',
+                            style: theme.typography.caption?.copyWith(
+                              color: active ? accent : theme.textTertiary,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
-                          if (t.$4 != null && t.$4! > 0) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              '${t.$4}',
-                              style: theme.typography.caption?.copyWith(
-                                color: active ? accent : theme.textTertiary,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
                         ],
-                      ),
+                      ],
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -1050,19 +1086,17 @@ class _LazyDetailTabBodyState extends State<_LazyDetailTabBody> {
 
   @override
   Widget build(BuildContext context) {
-    return IndexedStack(
-      index: widget.index,
-      children: [
-        _mounted.contains(0)
-            ? widget.playPathBuilder()
-            : const SizedBox.shrink(),
-        _mounted.contains(1)
-            ? widget.archiveBuilder()
-            : const SizedBox.shrink(),
-        _mounted.contains(2)
-            ? widget.sessionsBuilder()
-            : const SizedBox.shrink(),
-      ],
+    return CampfireSwitchPane(
+      currentIndex: widget.index,
+      count: 3,
+      isMounted: _mounted.contains,
+      slideDistance: 24.0,
+      useStackExpand: false,
+      childBuilder: (i) => switch (i) {
+        0 => widget.playPathBuilder(),
+        1 => widget.archiveBuilder(),
+        _ => widget.sessionsBuilder(),
+      },
     );
   }
 }
@@ -1174,7 +1208,7 @@ class _ArchiveAndTagsTab extends StatelessWidget {
                 children: [
                   Icon(FluentIcons.info_16_regular, size: 16, color: accent),
                   const SizedBox(width: 8),
-                  Text('制作信息与别名', style: theme.typography.bodyStrong),
+                  Text('游戏信息', style: theme.typography.bodyStrong),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1291,14 +1325,14 @@ class _ArchiveAndTagsTab extends StatelessWidget {
                   if (sources.isEmpty)
                     HyperlinkButton(
                       onPressed: onScrape,
-                      child: const Text('去搜刮关联'),
+                      child: const Text('刮削游戏资料'),
                     ),
                 ],
               ),
               const SizedBox(height: 10),
               if (sources.isEmpty)
                 Text(
-                  '尚未关联外部元数据平台',
+                  '暂无关联数据源',
                   style: theme.typography.caption?.copyWith(
                     color: theme.textSecondary,
                   ),
@@ -1484,15 +1518,10 @@ class _MetaRow extends StatelessWidget {
                   ),
           ),
           if (copyable && value.trim().isNotEmpty)
-            Tooltip(
-              message: '复制路径',
-              child: IconButton(
-                icon: const Icon(FluentIcons.copy_16_regular, size: 13),
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: value));
-                  showNotice('已复制到剪贴板');
-                },
-              ),
+            FluentCopyButton(
+              textToCopy: value,
+              label: '复制',
+              compact: true,
             ),
         ],
       ),
@@ -1599,59 +1628,97 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
       ),
     ];
 
+    Widget buildMetricCell((String, String, IconData) k) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              k.$1,
+              style: theme.typography.caption?.copyWith(
+                color: theme.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              k.$2,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.typography.subtitle?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final twoCol = constraints.maxWidth < 680;
-            final cardWidth = twoCol
-                ? (constraints.maxWidth - 12) / 2
-                : (constraints.maxWidth - 36) / 4;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: kpis
-                  .map(
-                    (k) => SizedBox(
-                      width: cardWidth.clamp(120, 400).toDouble(),
-                      child: FluentSurfaceCard(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(k.$3, size: 15, color: accent),
-                                const SizedBox(width: 6),
-                                Text(
-                                  k.$1,
-                                  style: theme.typography.caption?.copyWith(
-                                    color: theme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              k.$2,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.typography.subtitle?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
+        Container(
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+              horizontal: BorderSide(color: theme.dividerHairline),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 680) {
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < kpis.length; i++) ...[
+                        if (i > 0)
+                          Container(
+                            width: 1,
+                            margin: const EdgeInsets.symmetric(vertical: 10),
+                            color: theme.dividerHairline,
+                          ),
+                        Expanded(child: buildMetricCell(kpis[i])),
+                      ],
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      children: [
+                        Expanded(child: buildMetricCell(kpis[0])),
+                        Container(
+                          width: 1,
+                          margin: const EdgeInsets.symmetric(vertical: 10),
+                          color: theme.dividerHairline,
                         ),
-                      ),
+                        Expanded(child: buildMetricCell(kpis[1])),
+                      ],
                     ),
-                  )
-                  .toList(),
-            );
-          },
+                  ),
+                  Container(height: 1, color: theme.dividerHairline),
+                  IntrinsicHeight(
+                    child: Row(
+                      children: [
+                        Expanded(child: buildMetricCell(kpis[2])),
+                        Container(
+                          width: 1,
+                          margin: const EdgeInsets.symmetric(vertical: 10),
+                          color: theme.dividerHairline,
+                        ),
+                        Expanded(child: buildMetricCell(kpis[3])),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
         const SizedBox(height: 14),
         if (g.id != null) _DailyTrendCard(gameId: g.id!),
@@ -1665,7 +1732,7 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
                 children: [
                   Icon(FluentIcons.archive_16_regular, size: 16, color: accent),
                   const SizedBox(width: 8),
-                  Text('存档路径与备份快照', style: theme.typography.bodyStrong),
+                  Text('存档与备份', style: theme.typography.bodyStrong),
                   const Spacer(),
                   if (saveDirMissing) ...[
                     FluentBadge(
@@ -1743,7 +1810,7 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
                   Icon(FluentIcons.history_16_regular, size: 16, color: accent),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('近期游玩会话', style: theme.typography.bodyStrong),
+                    child: Text('最近游玩', style: theme.typography.bodyStrong),
                   ),
                   if (_sessions.length >= 12)
                     Text(
@@ -1758,11 +1825,11 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: ProgressRing()),
+                  child: Center(child: FluentArchivalLoader(size: 20)),
                 )
               else if (_sessions.isEmpty)
                 Text(
-                  '暂无近期会话明细',
+                  '暂无游玩记录',
                   style: theme.typography.caption?.copyWith(
                     color: theme.textSecondary,
                   ),
@@ -1953,8 +2020,7 @@ class _DailyTrendCardState extends State<_DailyTrendCard> {
                     touchTooltipData: BarTouchTooltipData(
                       tooltipRoundedRadius: 6,
                       tooltipBorder: BorderSide(color: theme.surfaceStroke),
-                      getTooltipColor: (_) =>
-                          theme.resources.solidBackgroundFillColorTertiary,
+                      getTooltipColor: (_) => theme.surfaceOverlay,
                       getTooltipItem: (group, groupIndex, rod, rodIndex) {
                         final point =
                             groupIndex >= 0 && groupIndex < _points.length
@@ -1979,7 +2045,7 @@ class _DailyTrendCardState extends State<_DailyTrendCard> {
                     show: true,
                     drawVerticalLine: false,
                     getDrawingHorizontalLine: (_) => FlLine(
-                      color: theme.textTertiary.withValues(alpha: 0.22),
+                      color: theme.dividerHairline,
                       strokeWidth: 0.8,
                     ),
                   ),
@@ -2056,7 +2122,7 @@ class _DailyTrendCardState extends State<_DailyTrendCard> {
                             borderRadius: BorderRadius.circular(3),
                             color: _points[i].seconds > 0
                                 ? accent
-                                : theme.textTertiary.withValues(alpha: 0.25),
+                                : theme.surfaceStroke,
                           ),
                         ],
                       ),

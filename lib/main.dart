@@ -17,6 +17,7 @@ import 'data/models.dart';
 import 'data/settings_store.dart';
 import 'providers.dart';
 import 'services/game_launch_service.dart';
+import 'ui/fluent/fluent_motion.dart';
 import 'ui/fluent/fluent_notices.dart';
 import 'ui/fluent/fluent_theme.dart';
 import 'ui/library/game_actions.dart' show tryAppServices;
@@ -577,8 +578,8 @@ class _KisakiAppState extends ConsumerState<KisakiApp>
         final mq = MediaQuery.of(context);
         final content = Stack(
           children: [
-            RepaintBoundary(
-              key: shotBoundaryKey,
+            CampfireThemeSpreadHost(
+              boundaryKey: shotBoundaryKey,
               child: child ?? const SizedBox.shrink(),
             ),
             const FluentNoticeHost(),

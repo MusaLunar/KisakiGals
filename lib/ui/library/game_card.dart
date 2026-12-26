@@ -136,9 +136,9 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
                   resolvedCover
                 else
                   AnimatedScale(
-                    scale: isHovered ? 1.03 : 1.0,
-                    duration: FluentMotion.fast,
-                    curve: FluentMotion.enterCurve,
+                    scale: isHovered ? 1.04 : 1.0,
+                    duration: FluentMotion.standard,
+                    curve: FluentMotion.settleCurve,
                     child: resolvedCover,
                   ),
                 if (isRunning)
@@ -159,9 +159,7 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
                     child: Container(
                       padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xBB1F1F1F)
-                            : const Color(0xD8FFFFFF),
+                        color: theme.checkChipBg,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
                           color: picked ? accent : theme.surfaceStroke,
@@ -178,7 +176,7 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
                   Positioned(
                     right: 6,
                     top: 6,
-                    child: _CardFavoriteChip(
+                    child: FluentFavoriteButton(
                       favorite: game.isFavorite,
                       onTap: () => toggleGameFavorite(ref, game),
                     ),
@@ -202,6 +200,7 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
                                   ? FluentIcons.stop_16_filled
                                   : FluentIcons.play_16_filled,
                               label: isRunning ? '停止' : '启动',
+                              tooltip: isRunning ? '停止计时' : null,
                               accent: isRunning ? accent : null,
                               onTap: () {
                                 if (isRunning) {
@@ -223,7 +222,7 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
                           ),
                         ],
                       ),
-                    ),
+                    ).fluentPopIn(disable: disableAnim, beginScale: 0.92),
                   ),
               ],
             ),
@@ -241,12 +240,7 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
         style: theme.typography.bodyStrong?.copyWith(height: 1.25),
       ),
       const SizedBox(height: 3),
-      Text(
-        _secondaryText(game),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.typography.caption?.copyWith(color: theme.textSecondary),
-      ),
+      _buildSecondaryMeta(theme, game),
       const SizedBox(height: 6),
       FluentR18ScoreRow(
         nsfw: game.nsfw,
@@ -276,10 +270,8 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
                 statesHovered: states.isHovered,
                 isFocused: states.isFocused,
               );
-              final baseBg =
-                  isDark ? const Color(0xD82C2C2C) : const Color(0xEBFFFFFF);
-              final hoverBg =
-                  isDark ? const Color(0xE8353535) : const Color(0xFFFFFFFF);
+              final baseBg = theme.surfaceCard;
+              final hoverBg = theme.surfaceCardHover;
               final cardBg = picked
                   ? Color.alphaBlend(
                       accent.withValues(alpha: isDark ? 0.22 : 0.12),
@@ -292,59 +284,74 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
               final borderColor = (picked || isRunning)
                   ? accent
                   : (states.isHovered
-                      ? accent.withValues(alpha: 0.72)
+                      ? theme.accentBorder
                       : theme.surfaceStroke);
+
+              final liftY = disableAnim
+                  ? 0.0
+                  : (states.isPressed
+                      ? 0.5
+                      : (states.isHovered ? -3.0 : 0.0));
+              final pressScale =
+                  (!disableAnim && states.isPressed) ? 0.985 : 1.0;
+
+              final cardBox = AnimatedContainer(
+                duration: disableAnim ? Duration.zero : FluentMotion.fast,
+                curve: FluentMotion.springCurve,
+                transform: Matrix4.translationValues(0, liftY, 0),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: borderColor,
+                    width: 1,
+                  ),
+                  boxShadow: theme.archivalShadow(
+                    hovered: states.isHovered || isRunning,
+                  ),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.hasBoundedHeight) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: coverWidgetBuilt),
+                          ...metaSection,
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: coverWidgetBuilt,
+                        ),
+                        ...metaSection,
+                      ],
+                    );
+                  },
+                ),
+              );
 
               return FocusBorder(
                 focused: states.isFocused,
                 renderOutside: false,
-                child: AnimatedContainer(
-                  duration: disableAnim ? Duration.zero : FluentMotion.fast,
-                  curve: FluentMotion.enterCurve,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: borderColor,
-                      width: 1,
-                    ),
-                    boxShadow: (states.isHovered || isRunning)
-                        ? [
-                            BoxShadow(
-                              color: Colors.black
-                                  .withValues(alpha: isDark ? 0.28 : 0.09),
-                              blurRadius: 14,
-                              offset: const Offset(0, 5),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (constraints.hasBoundedHeight) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: coverWidgetBuilt),
-                            ...metaSection,
-                          ],
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AspectRatio(
-                            aspectRatio: 2 / 3,
-                            child: coverWidgetBuilt,
-                          ),
-                          ...metaSection,
-                        ],
-                      );
-                    },
-                  ),
-                ),
+                child: disableAnim
+                    ? cardBox
+                    : AnimatedScale(
+                        scale: pressScale,
+                        duration: states.isPressed
+                            ? FluentMotion.micro
+                            : FluentMotion.fast,
+                        curve: states.isPressed
+                            ? FluentMotion.softCurve
+                            : FluentMotion.springCurve,
+                        child: cardBox,
+                      ),
               );
             },
           ),
@@ -353,67 +360,46 @@ class _FluentGameCardState extends ConsumerState<FluentGameCard> {
     );
   }
 
-  static String _secondaryText(Game g) {
-    final parts = <String>[];
-    if (g.developer.isNotEmpty) parts.add(g.developer);
-    if (g.totalSeconds > 0) parts.add(fmtDuration(g.totalSeconds));
-    if (parts.isNotEmpty) return parts.join(' · ');
-    if (g.lastPlayedAt != null) return '上次 ${fmtRelativeShort(g.lastPlayedAt!)}';
-    return '尚未游玩';
-  }
-}
-
-class _CardFavoriteChip extends StatelessWidget {
-  final bool favorite;
-  final VoidCallback onTap;
-
-  const _CardFavoriteChip({required this.favorite, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = FluentTheme.of(context);
-    return Tooltip(
-      message: favorite ? '取消收藏' : '收藏',
-      child: Semantics(
-        button: true,
-        selected: favorite,
-        label: favorite ? '取消收藏' : '收藏',
-        child: HoverButton(
-          cursor: SystemMouseCursors.click,
-          onPressed: onTap,
-          builder: (context, states) {
-            final bg = states.isPressed
-                ? const Color(0xCC2C2C2C)
-                : states.isHovered
-                    ? const Color(0xCC222222)
-                    : const Color(0xAA1F1F1F);
-            return FocusBorder(
-              focused: states.isFocused,
-              renderOutside: false,
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: bg,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white
-                        .withValues(alpha: states.isHovered ? 0.42 : 0.22),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  favorite
-                      ? FluentIcons.heart_16_filled
-                      : FluentIcons.heart_16_regular,
-                  size: 14,
-                  color: favorite ? theme.favoriteInk : Colors.white,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
+  static Widget _buildSecondaryMeta(FluentThemeData theme, Game g) {
+    final style = theme.typography.caption?.copyWith(
+      color: theme.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final dev = g.developer.trim();
+    final dur = g.totalSeconds > 0 ? fmtDuration(g.totalSeconds) : '';
+    if (dev.isNotEmpty && dur.isNotEmpty) {
+      return Row(
+        children: [
+          Flexible(
+            child: Text(
+              dev,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 10,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            color: theme.dividerHairline,
+          ),
+          Text(dur, maxLines: 1, style: style),
+        ],
+      );
+    }
+    final single = dev.isNotEmpty
+        ? dev
+        : dur.isNotEmpty
+            ? dur
+            : (g.lastPlayedAt != null
+                ? '上次 ${fmtRelativeShort(g.lastPlayedAt!)}'
+                : '尚未游玩');
+    return Text(
+      single,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     );
   }
 }

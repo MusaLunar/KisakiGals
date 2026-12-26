@@ -439,7 +439,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
         directory: directory,
       );
       if (mounted) bumpLibrary(ref);
-      showNotice('已添加「${all.first.displayName}」到游戏库');
+      showNotice('已添加「${all.first.displayName}」');
       return true;
     }
 
@@ -453,14 +453,14 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
     final lead = all.first;
     final existing = await repo.findGameByTitle(lead.displayName);
     if (existing != null) {
-      showNotice('「${existing.displayName}」已在游戏库中，未重复添加');
+      showNotice('「${existing.displayName}」已在游戏库中');
       return false;
     }
     if (exePath.isNotEmpty) {
       final lowerExe = exePath.toLowerCase();
       for (final g in await repo.listGames()) {
         if (g.exePath.toLowerCase() == lowerExe) {
-          showNotice('该可执行文件已对应「${g.displayName}」，未重复添加');
+          showNotice('此程序已关联「${g.displayName}」');
           return false;
         }
       }
@@ -520,7 +520,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
     await repo.updateGame(game);
     if (!mounted) return true;
     bumpLibrary(ref);
-    showNotice('已添加「${game.displayName}」到游戏库（${all.length} 个数据源）');
+    showNotice('已添加「${game.displayName}」（${all.length} 个数据源）');
     return true;
   }
 
@@ -575,7 +575,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
 
       if (!mounted) return;
       bumpLibrary(ref);
-      showNotice('已添加「$name」到游戏库');
+      showNotice('已添加「$name」');
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
@@ -638,21 +638,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                     const SizedBox(width: 8),
                   ],
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('添加游戏', style: theme.typography.title),
-                        const SizedBox(height: 2),
-                        Text(
-                          '拖拽 .exe / .lnk / 游戏目录导入，或搜索多平台元信息一键入库',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.caption?.copyWith(
-                            color: theme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: Text('添加游戏', style: theme.typography.title),
                   ),
                   const SizedBox(width: 12),
                   FluentSegmentedControl<_AddMode>(
@@ -663,7 +649,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                     items: const [
                       FluentSegmentItem<_AddMode>(
                         value: _AddMode.scrape,
-                        label: '搜刮入库',
+                        label: '搜索添加',
                         icon: FluentIcons.search_16_regular,
                       ),
                       FluentSegmentItem<_AddMode>(
@@ -752,8 +738,10 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
             );
           },
         ).fluentEntrance(index: 0, disable: disableAnim),
-        const SizedBox(height: 18),
-        _buildResultsSection(context, disableAnim),
+        if (_hasSearched) ...[
+          const SizedBox(height: 18),
+          _buildResultsSection(),
+        ],
       ],
     );
   }
@@ -770,7 +758,6 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
           FluentSectionHeader(
             icon: FluentIcons.folder_add_24_regular,
             title: '本地游戏导入',
-            subtitle: '可选关联启动程序或游戏目录',
             trailing: hasLocal
                 ? FluentStatusPill.label(
                     label: '已关联',
@@ -784,7 +771,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
             button: true,
             label: '选择或拖入本地游戏启动文件',
             child: Tooltip(
-              message: '点击选择 .exe / .lnk 启动程序，或直接拖拽到窗口',
+              message: '选择启动程序（.exe 或 .lnk）',
               child: HoverButton(
                 onPressed: _pickExe,
                 builder: (context, states) => FocusBorder(
@@ -815,21 +802,9 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '点击选择或拖入 .exe / .lnk / 游戏目录',
-                                style: theme.typography.bodyStrong,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '自动识别启动程序并提取游戏名用于刮削',
-                                style: theme.typography.caption?.copyWith(
-                                  color: theme.textSecondary,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            '拖入 .exe、.lnk 或游戏文件夹',
+                            style: theme.typography.bodyStrong,
                           ),
                         ),
                       ],
@@ -897,8 +872,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
         children: [
           const FluentSectionHeader(
             icon: FluentIcons.search_24_regular,
-            title: '在线元信息刮削',
-            subtitle: '并发查询多平台并合并封面、简介、评分与标签',
+            title: '在线搜索',
           ),
           const SizedBox(height: 12),
           Row(
@@ -909,7 +883,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                   controller: _nameController,
                   compact: true,
                   enabled: !_searching,
-                  placeholder: '输入游戏名（例：ATRI -My Dear Moments-）',
+                  placeholder: '输入中文名、原名或别名',
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) => _startSearch(),
                   onCleared: () {
@@ -925,11 +899,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_searching) ...[
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: ProgressRing(strokeWidth: 2),
-                      ),
+                      const FluentArchivalLoader(size: 13, strokeWidth: 1.8),
                       const SizedBox(width: 6),
                       const Text('搜索中…'),
                     ] else ...[
@@ -1072,23 +1042,17 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
     );
   }
 
-  Widget _buildResultsSection(BuildContext context, bool disableAnim) {
+  Widget _buildResultsSection() {
     if (_searching) {
       return FluentSurfaceCard(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(
-              children: [
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: ProgressRing(strokeWidth: 2.2),
-                ),
-                SizedBox(width: 10),
-                Text('正在并发搜索各平台元数据…'),
-              ],
+            const FluentArchivalLoader(
+              size: 18,
+              strokeWidth: 2,
+              label: '正在搜索…',
             ),
             const SizedBox(height: 14),
             for (var i = 0; i < 2; i++) ...[
@@ -1100,23 +1064,12 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
       );
     }
 
-    if (!_hasSearched) {
-      return const FluentSurfaceCard(
-        padding: EdgeInsets.all(16),
-        child: FluentEmptyState(
-          icon: FluentIcons.search_24_regular,
-          title: '输入关键词开始搜刮',
-          message: '支持按中文名、原名或别名跨平台检索；也可先在左侧关联本地游戏文件',
-        ),
-      );
-    }
-
     if (_searchError != null) {
       return FluentSurfaceCard(
         padding: const EdgeInsets.all(16),
         child: FluentEmptyState(
           icon: FluentIcons.error_circle_24_regular,
-          title: '元信息搜索失败',
+          title: '搜索失败',
           message: _searchError!,
           action: Wrap(
             spacing: 8,
@@ -1128,7 +1081,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
               ),
               Button(
                 onPressed: () => setState(() => _mode = _AddMode.custom),
-                child: const Text('切换到自定义添加'),
+                child: const Text('自定义添加'),
               ),
             ],
           ),
@@ -1142,10 +1095,10 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
         child: FluentEmptyState(
           icon: FluentIcons.search_24_regular,
           title: '没有找到匹配的游戏',
-          message: '试试更换名称或勾选更多数据源，也可以切换到「自定义添加」',
+          message: '可更换游戏名或选择更多数据源。',
           action: Button(
             onPressed: () => setState(() => _mode = _AddMode.custom),
-            child: const Text('切换到自定义添加'),
+            child: const Text('自定义添加'),
           ),
         ),
       );
@@ -1157,7 +1110,6 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
         FluentSectionHeader(
           icon: FluentIcons.games_24_regular,
           title: '搜索结果（${_groups.length}）',
-          subtitle: '展开条目可核对简介、标签与来源，点击「一键入库」即刻合并保存',
         ),
         const SizedBox(height: 10),
         for (var i = 0; i < _groups.length; i++) ...[
@@ -1314,7 +1266,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                     child: TextBox(
                       controller: _customSummary,
                       maxLines: 4,
-                      placeholder: '可选填写故事简介或备注',
+                      placeholder: '简介或备注',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1350,7 +1302,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
               children: [
                 Expanded(
                   child: Text(
-                    '自定义添加不会联网刮削，仅登记你填写的作品信息。',
+                    '仅保存填写的信息，不联网搜索。',
                     style: theme.typography.caption?.copyWith(
                       color: theme.textSecondary,
                     ),
@@ -1363,11 +1315,7 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_addingCustom) ...[
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: ProgressRing(strokeWidth: 2),
-                        ),
+                        const FluentArchivalLoader(size: 13, strokeWidth: 1.8),
                         const SizedBox(width: 6),
                         const Text('添加中…'),
                       ] else ...[
@@ -1455,11 +1403,7 @@ class _ScrapeResultExpander extends StatelessWidget {
               message: '快速入库',
               child: IconButton(
                 icon: addingThis
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: ProgressRing(strokeWidth: 2),
-                      )
+                    ? const FluentArchivalLoader(size: 14, strokeWidth: 1.8)
                     : const Icon(
                         FluentIcons.arrow_download_20_regular,
                         size: 16,
@@ -1495,14 +1439,12 @@ class _ScrapeResultExpander extends StatelessWidget {
                 if (g.developer.isNotEmpty || g.releaseDate.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      [
+                    child: FluentMetaRow(
+                      items: [
                         if (g.developer.isNotEmpty) '开发商：${g.developer}',
                         if (g.releaseDate.isNotEmpty) '发售：${g.releaseDate}',
-                      ].join(' · '),
-                      style: theme.typography.caption?.copyWith(
-                        color: theme.textSecondary,
-                      ),
+                      ],
+                      showHairlineDividers: true,
                     ),
                   ),
                 if (g.summary.isNotEmpty)
@@ -1555,10 +1497,9 @@ class _ScrapeResultExpander extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (addingThis) ...[
-                              const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: ProgressRing(strokeWidth: 2),
+                              const FluentArchivalLoader(
+                                size: 13,
+                                strokeWidth: 1.8,
                               ),
                               const SizedBox(width: 6),
                               const Text('入库中…'),
@@ -1682,7 +1623,7 @@ class _ScrapeConfirmDialogState extends State<_ScrapeConfirmDialog> {
     final lead = widget.mergedAll.first;
     return ContentDialog(
       constraints: const BoxConstraints(maxWidth: 720, maxHeight: 680),
-      title: Text('核对入库信息 · ${lead.displayName}'),
+      title: Text('核对入库信息 — ${lead.displayName}'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1775,7 +1716,7 @@ class _ScrapeConfirmDialogState extends State<_ScrapeConfirmDialog> {
             ),
             const SizedBox(height: 10),
             InfoLabel(
-              label: '详情背景（留空则纯色背景）',
+              label: '详情页背景（留空使用纯色）',
               child: Row(
                 children: [
                   Expanded(child: TextBox(controller: _bgCtrl)),

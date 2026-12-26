@@ -32,7 +32,7 @@ Future<String?> detectProxy({String? appProxy}) async {
   }
   String? candidate;
   try {
-    final result = Process.runSync('reg', [
+    final result = await Process.run('reg', [
       'query',
       r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings',
       '/v',

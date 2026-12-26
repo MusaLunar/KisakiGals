@@ -1,0 +1,21 @@
+{
+  "version": "1.2.1",
+  "tag": "v1.2.1",
+  "date": "2026-12-26",
+  "customMirrorBase": "",
+  "releasePage": "https://github.com/MusaLunar/KisakiGals/releases/tag/v1.2.1",
+  "assets": {
+    "setup": {
+      "name": "KisakiGals-1.2.1-setup.exe",
+      "size": 32465857,
+      "sha256": "dc41e577941c1d9d85f4c1b9b789cb2fc022f1d7eed70fb3c9dcb0728165d979",
+      "url": "https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe"
+    },
+    "portable": {
+      "name": "KisakiGals-1.2.1-portable.zip",
+      "size": 39243203,
+      "sha256": "e03409fa16d5f63fc395b7157346439cb4717210e3873623e1e19146502a8a2d",
+      "url": "https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip"
+    }
+  }
+}

@@ -82,55 +82,26 @@ class _HomePageState extends ConsumerState<HomePage> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_greeting(), style: theme.typography.title),
-                        const SizedBox(height: 2),
-                        home.when(
-                          skipLoadingOnReload: true,
-                          data: (d) => Text(
-                            '共 ${d.gameCount} 部作品 · 累计 ${fmtDuration(d.all.totalSeconds)}',
-                            style: theme.typography.caption?.copyWith(
-                              color: theme.textSecondary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          loading: () => Text(
-                            '正在读取你的游玩记录…',
-                            style: theme.typography.caption?.copyWith(
-                              color: theme.textSecondary,
-                            ),
-                          ),
-                          error: (_, __) => Text(
-                            '主页数据加载失败',
-                            style: theme.typography.caption?.copyWith(
-                              color: theme.dangerInk,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: Text('主页', style: theme.typography.title),
                   ),
                   Tooltip(
-                    message: '刷新主页数据 (F5)',
-                    child: Button(
+                    message: '刷新 (F5)',
+                    child: FluentArchivalButton(
+                      variant: FluentArchivalButtonVariant.secondary,
+                      compact: true,
                       onPressed: refreshing ? null : _refreshHome,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (refreshing)
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: ProgressRing(strokeWidth: 2),
+                            const FluentArchivalLoader(
+                              size: 13,
+                              strokeWidth: 1.8,
                             )
                           else
                             const Icon(
                               FluentIcons.arrow_clockwise_16_regular,
-                              size: 16,
+                              size: 15,
                             ),
                           const SizedBox(width: 6),
                           Text(refreshing ? '刷新中…' : '刷新'),
@@ -166,26 +137,59 @@ class _HomePageState extends ConsumerState<HomePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       children: const [
-        FluentCardSkeleton(height: 248, radius: 12),
-        SizedBox(height: 18),
+        FluentCardSkeleton(height: 256, radius: 10),
+        SizedBox(height: 20),
         Row(
           children: [
-            Expanded(child: FluentCardSkeleton(height: 92)),
-            SizedBox(width: 12),
-            Expanded(child: FluentCardSkeleton(height: 92)),
-            SizedBox(width: 12),
-            Expanded(child: FluentCardSkeleton(height: 92)),
-            SizedBox(width: 12),
-            Expanded(child: FluentCardSkeleton(height: 92)),
+            Expanded(child: FluentCardSkeleton(height: 68, radius: 4)),
+            SizedBox(width: 16),
+            Expanded(child: FluentCardSkeleton(height: 68, radius: 4)),
+            SizedBox(width: 16),
+            Expanded(child: FluentCardSkeleton(height: 68, radius: 4)),
+            SizedBox(width: 16),
+            Expanded(child: FluentCardSkeleton(height: 68, radius: 4)),
           ],
         ),
-        SizedBox(height: 22),
-        FluentCardSkeleton(height: 240),
+        SizedBox(height: 24),
+        FluentCardSkeleton(height: 240, radius: 8),
       ],
     );
   }
 
+  Widget _noRecentGames({required bool emptyLibrary}) {
+    final add = FluentArchivalButton(
+      variant: emptyLibrary
+          ? FluentArchivalButtonVariant.primary
+          : FluentArchivalButtonVariant.secondary,
+      icon: FluentIcons.add_16_regular,
+      onPressed: () => _switchTab(Tabs.add),
+      child: const Text('添加游戏'),
+    );
+    final library = FluentArchivalButton(
+      variant: emptyLibrary
+          ? FluentArchivalButtonVariant.secondary
+          : FluentArchivalButtonVariant.primary,
+      icon: FluentIcons.library_16_regular,
+      onPressed: () => _switchTab(Tabs.library),
+      child: const Text('打开游戏库'),
+    );
+    return FluentEmptyState(
+      icon: emptyLibrary
+          ? FluentIcons.games_24_regular
+          : FluentIcons.clock_20_regular,
+      title: emptyLibrary ? '游戏库为空' : '暂无游玩记录',
+      action: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        children: emptyLibrary ? [add, library] : [library, add],
+      ),
+    );
+  }
+
   Widget _buildContent(BuildContext context, HomeData data) {
+    if (data.gameCount == 0) {
+      return _noRecentGames(emptyLibrary: true);
+    }
     final disableAnim = fluentAnimationsDisabled(context);
     final allGamesAsync = ref.watch(allGamesProvider);
     final allGames = allGamesAsync.valueOrNull ??
@@ -213,13 +217,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SpotlightHeroBanner(
-            game: leadGame,
-            bestPlatformRating:
-                leadGame?.id != null ? platformRatings[leadGame!.id!] : null,
-            onOpenLibrary: () => _switchTab(Tabs.library),
-            onOpenAdd: () => _switchTab(Tabs.add),
-          ).fluentEntrance(index: 0, disable: disableAnim),
+          if (leadGame == null)
+            FluentSurfaceCard(child: _noRecentGames(emptyLibrary: false))
+          else
+            _SpotlightHeroBanner(
+              game: leadGame,
+              bestPlatformRating: platformRatings[leadGame.id],
+            ).fluentEntrance(index: 0, disable: disableAnim),
           const SizedBox(height: 18),
           _KpiMatrixRow(
             data: data,
@@ -228,33 +232,26 @@ class _HomePageState extends ConsumerState<HomePage> {
             onOpenLibrary: () => _switchTab(Tabs.library),
             onOpenStats: () => _switchTab(Tabs.stats),
           ).fluentEntrance(index: 1, disable: disableAnim),
-          const SizedBox(height: 22),
-          _HorizontalShelfSection(
-            title: '最近游玩',
-            subtitle: data.recentGames.isEmpty
-                ? '暂无近期会话'
-                : '最近 ${data.recentGames.length} 部游玩作品',
-            icon: FluentIcons.clock_20_regular,
-            actionLabel: '全部作品',
-            onAction: () => _switchTab(Tabs.library),
-            games: data.recentGames,
-            platformRatings: platformRatings,
-            emptyTitle: '还没有游玩记录',
-            emptyMessage: '从游戏库挑一部开始新的故事吧',
-          ).fluentEntrance(index: 2, disable: disableAnim),
+          if (leadGame != null) ...[
+            const SizedBox(height: 22),
+            _HorizontalShelfSection(
+              title: '最近游玩',
+              icon: FluentIcons.clock_20_regular,
+              actionLabel: '打开游戏库',
+              onAction: () => _switchTab(Tabs.library),
+              games: data.recentGames,
+              platformRatings: platformRatings,
+            ).fluentEntrance(index: 2, disable: disableAnim),
+          ],
           const SizedBox(height: 22),
           _HorizontalShelfSection(
             title: '待玩清单',
-            subtitle: wishGames.isEmpty
-                ? '待玩队列为空'
-                : '${wishGames.length} 部待开启的作品',
             icon: FluentIcons.bookmark_16_regular,
-            actionLabel: '浏览游戏库',
+            actionLabel: '查看全部',
             onAction: _openWishListInLibrary,
             games: wishGames,
             platformRatings: platformRatings,
-            emptyTitle: '暂无待玩作品',
-            emptyMessage: '可在游戏库中将作品状态标记为「想玩」',
+            emptyTitle: '标记为「想玩」的游戏会显示在这里',
           ).fluentEntrance(index: 3, disable: disableAnim),
           const SizedBox(height: 22),
           LayoutBuilder(
@@ -296,20 +293,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  String _greeting() {
-    final hour = DateTime.now().hour;
-    final hello = hour < 5
-        ? '夜深了'
-        : hour < 11
-            ? '早上好'
-            : hour < 14
-                ? '中午好'
-                : hour < 18
-                    ? '下午好'
-                    : '晚上好';
-    return '$hello，今天也想见见她们吗？';
-  }
-
   void _switchTab(int index) =>
       ref.read(tabIndexProvider.notifier).state = index;
 
@@ -322,7 +305,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       ..source = null
       ..query = '';
     ref.read(librarySidebarProvider.notifier).state = true;
-    ref.read(libraryVersionProvider.notifier).state++;
+    applyLibraryFilter(ref);
     _switchTab(Tabs.library);
   }
 
@@ -375,7 +358,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (!mounted) return;
       setState(() {
         _loadingRecommendations = false;
-        _recommendError = '检索推荐失败，请检查网络连接或代理设置';
+        _recommendError = '请检查网络连接或代理设置';
       });
       showNotice('推荐获取失败：$e', error: true);
     }
@@ -427,15 +410,11 @@ class _HomePageState extends ConsumerState<HomePage> {
 }
 
 class _SpotlightHeroBanner extends ConsumerStatefulWidget {
-  final Game? game;
+  final Game game;
   final double? bestPlatformRating;
-  final VoidCallback onOpenLibrary;
-  final VoidCallback onOpenAdd;
 
   const _SpotlightHeroBanner({
     required this.game,
-    required this.onOpenLibrary,
-    required this.onOpenAdd,
     this.bestPlatformRating,
   });
 
@@ -467,47 +446,6 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
     final accent = theme.accentInk;
     final game = widget.game;
 
-    if (game == null) {
-      return FluentSurfaceCard(
-        radius: 12,
-        padding: const EdgeInsets.all(24),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('欢迎回到 KisakiGals', style: theme.typography.title),
-                  const SizedBox(height: 6),
-                  Text(
-                    '添加或拖拽第一部视觉小说，开启你的游玩轨迹与存档守护之旅。',
-                    style: theme.typography.body?.copyWith(
-                      color: theme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton(
-                        onPressed: widget.onOpenAdd,
-                        child: const Text('添加作品'),
-                      ),
-                      Button(
-                        onPressed: widget.onOpenLibrary,
-                        child: const Text('前往游戏库'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
     final isRunning = ref.watch(
       trackingGameProvider.select((id) => game.id != null && id == game.id),
     );
@@ -525,7 +463,7 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
     final metaParts = <String>[
       if (game.developer.isNotEmpty) game.developer,
       if (game.totalSeconds > 0) '累计 ${fmtDuration(game.totalSeconds)}',
-      if (game.lastPlayedAt != null) '上次 ${fmtRelativeShort(game.lastPlayedAt!)}',
+      if (game.lastPlayedAt != null) '上次游玩 ${fmtRelativeShort(game.lastPlayedAt!)}',
     ];
 
     void openMenu([Offset? pos]) => showGameMenuFlyout(
@@ -541,23 +479,24 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
       child: GestureDetector(
         onSecondaryTapUp: (d) => openMenu(d.globalPosition),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              color: theme.surfaceCard,
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: theme.surfaceStroke),
+              boxShadow: theme.archivalShadow(elevated: true),
             ),
             child: Stack(
               children: [
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: theme.surfaceCard,
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          accent.withValues(alpha: isDark ? 0.20 : 0.12),
+                          accent.withValues(alpha: isDark ? 0.08 : 0.05),
                           theme.surfaceCard,
                         ],
                       ),
@@ -568,7 +507,7 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                   Positioned.fill(
                     child: IgnorePointer(
                       child: Opacity(
-                        opacity: isDark ? 0.24 : 0.18,
+                        opacity: isDark ? 0.16 : 0.12,
                         child: FluentCoverImage(
                           pathOrUrl: game.coverPath,
                           nsfw: false,
@@ -579,7 +518,7 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                       ),
                     ),
                   ),
-                // 单层定向可读性遮罩，替代二重模糊开销并保证高对比度文本可读
+                // 单层定向可读性遮罩，左侧保持典藏底纸高对比可读性，右侧透出克制封面氛围
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
@@ -589,10 +528,10 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                           end: Alignment.centerLeft,
                           colors: [
                             theme.surfaceCard.withValues(
-                              alpha: isDark ? 0.55 : 0.65,
+                              alpha: isDark ? 0.62 : 0.72,
                             ),
                             theme.surfaceCard.withValues(
-                              alpha: isDark ? 0.92 : 0.94,
+                              alpha: isDark ? 0.96 : 0.97,
                             ),
                           ],
                         ),
@@ -601,7 +540,7 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(22),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final cover = Tooltip(
@@ -629,15 +568,19 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color: states.isHovered
-                                        ? accent.withValues(alpha: 0.7)
+                                        ? theme.accentBorder
                                         : theme.surfaceStroke,
+                                  ),
+                                  boxShadow: theme.archivalShadow(
+                                    hovered: states.isHovered,
+                                    elevated: true,
                                   ),
                                 ),
                                 child: FluentCoverImage(
                                   pathOrUrl: game.coverPath,
                                   nsfw: game.nsfw,
                                   width: 152,
-                                  height: 214,
+                                  height: 216,
                                   radius: 7,
                                 ),
                               ),
@@ -673,13 +616,13 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                             style: theme.typography.titleLarge,
                           ),
                           if (metaParts.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              metaParts.join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            const SizedBox(height: 8),
+                            FluentMetaRow(
+                              items: metaParts,
+                              showHairlineDividers: true,
                               style: theme.typography.body?.copyWith(
                                 color: theme.textSecondary,
+                                fontSize: 13,
                               ),
                             ),
                           ],
@@ -691,61 +634,41 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                               overflow: TextOverflow.ellipsis,
                               style: theme.typography.caption?.copyWith(
                                 color: theme.textSecondary,
+                                height: 1.45,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 18),
                           Wrap(
                             spacing: 10,
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               isRunning
-                                  ? Button(
-                                      style: ButtonStyle(
-                                        backgroundColor:
-                                            WidgetStatePropertyAll(
-                                          theme.dangerFill,
-                                        ),
-                                        foregroundColor:
-                                            const WidgetStatePropertyAll(
-                                          Colors.white,
-                                        ),
-                                      ),
+                                  ? FluentArchivalButton(
+                                      variant: FluentArchivalButtonVariant
+                                          .destructive,
+                                      icon: FluentIcons.stop_16_filled,
                                       onPressed: () =>
                                           stopActiveGameSession(ref),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            FluentIcons.stop_16_filled,
-                                            size: 15,
-                                          ),
-                                          SizedBox(width: 6),
-                                          Text('停止会话'),
-                                        ],
-                                      ),
+                                      child: const Text('停止计时'),
                                     )
-                                  : FilledButton(
+                                  : FluentArchivalButton(
+                                      variant:
+                                          FluentArchivalButtonVariant.primary,
+                                      icon: FluentIcons.play_16_filled,
                                       onPressed: () {
                                         GameLaunchService.launchAndTrack(
                                           game,
                                           ref,
                                         );
                                       },
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(
-                                            FluentIcons.play_16_filled,
-                                            size: 15,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(hasExe ? '立即启动' : '配置后启动'),
-                                        ],
-                                      ),
+                                      tooltip: hasExe ? null : '请先设置启动程序',
+                                      child: const Text('启动游戏'),
                                     ),
-                              Button(
+                              FluentArchivalButton(
+                                variant: FluentArchivalButtonVariant.secondary,
+                                icon: FluentIcons.open_16_regular,
                                 onPressed: game.id == null
                                     ? null
                                     : () => openGameDetail(
@@ -754,29 +677,14 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
                                           initial: game,
                                           ref: ref,
                                         ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(FluentIcons.open_16_regular, size: 15),
-                                    SizedBox(width: 6),
-                                    Text('查看详情'),
-                                  ],
-                                ),
+                                child: const Text('查看详情'),
                               ),
-                              Button(
+                              FluentArchivalButton(
+                                variant: FluentArchivalButtonVariant.secondary,
+                                icon: FluentIcons.compass_northwest_16_regular,
                                 onPressed: () =>
                                     openGameExploreForGame(context, game),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      FluentIcons.compass_northwest_16_regular,
-                                      size: 15,
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text('探索百科'),
-                                  ],
-                                ),
+                                child: const Text('探索百科'),
                               ),
                               Tooltip(
                                 message: '更多操作 (右键横幅)',
@@ -825,6 +733,7 @@ class _SpotlightHeroBannerState extends ConsumerState<_SpotlightHeroBanner> {
   }
 }
 
+/// 无边框 1px 细线编辑部四列数据带（替代 4 张盒状 KPI 卡片，等宽数字对齐）。
 class _KpiMatrixRow extends StatelessWidget {
   final HomeData data;
   final int playingCount;
@@ -842,142 +751,182 @@ class _KpiMatrixRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cards = [
-      _KpiCard(
-        icon: FluentIcons.library_20_regular,
-        label: '总入库',
+    final theme = FluentTheme.of(context);
+    final cells = [
+      _ArchivalMetricCell(
+        label: '游戏总数',
         value: '${data.gameCount} 部',
-        hint: '在玩 $playingCount · 已通关 $playedCount',
+        hints: ['在玩 $playingCount', '玩过 $playedCount'],
         onTap: onOpenLibrary,
       ),
-      _KpiCard(
-        icon: FluentIcons.calendar_week_numbers_20_regular,
+      _ArchivalMetricCell(
         label: '本周游玩',
         value: fmtDuration(data.week.totalSeconds),
-        hint: '${data.week.sessionCount} 次 · 活跃 ${data.week.activeDays} 天',
+        hints: ['${data.week.sessionCount} 次', '活跃 ${data.week.activeDays} 天'],
         onTap: onOpenStats,
       ),
-      _KpiCard(
-        icon: FluentIcons.clock_20_regular,
-        label: '总游玩',
+      _ArchivalMetricCell(
+        label: '总游玩时长',
         value: fmtDuration(data.all.totalSeconds),
-        hint: '${data.all.sessionCount} 次游玩会话',
+        hints: ['${data.all.sessionCount} 次'],
         onTap: onOpenStats,
       ),
-      _KpiCard(
-        icon: FluentIcons.calendar_20_regular,
+      _ArchivalMetricCell(
         label: '活跃天数',
         value: '${data.all.activeDays} 天',
-        hint: '本月活跃 ${data.month.activeDays} 天',
+        hints: ['本月 ${data.month.activeDays} 天'],
         onTap: onOpenStats,
       ),
     ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 700) {
-          return Row(
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: theme.dividerHairline),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 700) {
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < cells.length; i++) ...[
+                    if (i > 0)
+                      Container(
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(vertical: 12),
+                        color: theme.dividerHairline,
+                      ),
+                    Expanded(child: cells[i]),
+                  ],
+                ],
+              ),
+            );
+          }
+          return Column(
             children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(child: cards[i]),
-              ],
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: cells[0]),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      color: theme.dividerHairline,
+                    ),
+                    Expanded(child: cells[1]),
+                  ],
+                ),
+              ),
+              Container(height: 1, color: theme.dividerHairline),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: cells[2]),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      color: theme.dividerHairline,
+                    ),
+                    Expanded(child: cells[3]),
+                  ],
+                ),
+              ),
             ],
           );
-        }
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(child: cards[0]),
-                const SizedBox(width: 12),
-                Expanded(child: cards[1]),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: cards[2]),
-                const SizedBox(width: 12),
-                Expanded(child: cards[3]),
-              ],
-            ),
-          ],
-        );
-      },
+        },
+      ),
     );
   }
 }
 
-class _KpiCard extends StatelessWidget {
-  final IconData icon;
+class _ArchivalMetricCell extends StatelessWidget {
   final String label;
   final String value;
-  final String hint;
+  final List<String> hints;
   final VoidCallback onTap;
 
-  const _KpiCard({
-    required this.icon,
+  const _ArchivalMetricCell({
     required this.label,
     required this.value,
-    required this.hint,
+    required this.hints,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    final accent = theme.accentInk;
-    return FluentSurfaceCard(
-      onTap: onTap,
-      semanticLabel: '$label $value，$hint',
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 17, color: accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
+    final disableAnim = fluentAnimationsDisabled(context);
+    return Semantics(
+      button: true,
+      label: '$label $value，${hints.join(' ')}',
+      child: HoverButton(
+        cursor: SystemMouseCursors.click,
+        onPressed: onTap,
+        builder: (context, states) => FocusBorder(
+          focused: states.isFocused,
+          renderOutside: false,
+          child: AnimatedContainer(
+            duration: disableAnim ? Duration.zero : FluentMotion.micro,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            color: states.isPressed
+                ? theme.subtlePressed
+                : states.isHovered
+                    ? theme.subtleHover
+                    : Colors.transparent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.caption?.copyWith(
+                          color: theme.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      FluentIcons.chevron_right_16_regular,
+                      size: 12,
+                      color: states.isHovered
+                          ? theme.accentInk
+                          : theme.textTertiary,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.typography.caption?.copyWith(
-                    color: theme.textSecondary,
+                  style: theme.typography.title?.copyWith(
+                    fontSize: 21,
                     fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              Icon(
-                FluentIcons.chevron_right_16_regular,
-                size: 13,
-                color: theme.textTertiary,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.typography.subtitle?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(height: 4),
+                FluentMetaRow(
+                  items: hints,
+                  spacing: 10,
+                  style: theme.typography.caption?.copyWith(
+                    color: theme.textTertiary,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            hint,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.typography.caption?.copyWith(
-              color: theme.textSecondary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -985,25 +934,21 @@ class _KpiCard extends StatelessWidget {
 
 class _HorizontalShelfSection extends StatefulWidget {
   final String title;
-  final String subtitle;
   final IconData icon;
   final String actionLabel;
   final VoidCallback onAction;
   final List<Game> games;
   final Map<int, double> platformRatings;
   final String emptyTitle;
-  final String emptyMessage;
 
   const _HorizontalShelfSection({
     required this.title,
-    required this.subtitle,
     required this.icon,
     required this.actionLabel,
     required this.onAction,
     required this.games,
     required this.platformRatings,
-    required this.emptyTitle,
-    required this.emptyMessage,
+    this.emptyTitle = '暂无游玩记录',
   });
 
   @override
@@ -1071,7 +1016,6 @@ class _HorizontalShelfSectionState extends State<_HorizontalShelfSection> {
       children: [
         FluentSectionHeader(
           title: widget.title,
-          subtitle: widget.subtitle,
           icon: widget.icon,
           trailing: Button(
             onPressed: widget.onAction,
@@ -1085,7 +1029,6 @@ class _HorizontalShelfSectionState extends State<_HorizontalShelfSection> {
             child: FluentEmptyState(
               icon: FluentIcons.games_24_regular,
               title: widget.emptyTitle,
-              message: widget.emptyMessage,
             ),
           )
         else
@@ -1331,7 +1274,7 @@ class _ActivityFeedCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FluentSectionHeader(
-          title: '库中动态',
+          title: '最近动态',
           icon: FluentIcons.timeline_20_regular,
           trailing: activity.length > _kTimelineLimit
               ? Button(
@@ -1347,7 +1290,6 @@ class _ActivityFeedCard extends ConsumerWidget {
               ? const FluentEmptyState(
                   icon: FluentIcons.timeline_20_regular,
                   title: '暂无动态',
-                  message: '游玩、添加或评分后这里会记录你的轨迹',
                 )
               : Column(
                   children: [
@@ -1380,8 +1322,8 @@ class _ActivityRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final (icon, label) = switch (item.type) {
-      'added' => (FluentIcons.add_16_regular, '收录入库'),
-      'finished' => (FluentIcons.checkmark_circle_16_regular, '标记通关'),
+      'added' => (FluentIcons.add_16_regular, '添加游戏'),
+      'finished' => (FluentIcons.checkmark_circle_16_regular, '标记为玩过'),
       'rated' => (
           FluentIcons.star_16_filled,
           item.detail.isEmpty ? '给出评分' : '留下评价',
@@ -1498,7 +1440,7 @@ class _RecommendCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FluentSectionHeader(
-          title: '为你推荐',
+          title: '游戏推荐',
           icon: FluentIcons.sparkle_20_regular,
           trailing: recs != null
               ? Button(
@@ -1538,23 +1480,32 @@ class _RecommendCard extends StatelessWidget {
               if (loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Center(child: ProgressRing()),
+                  child: Center(
+                    child: FluentArchivalLoader(
+                      size: 22,
+                      label: '正在获取推荐…',
+                    ),
+                  ),
                 )
               else if (error != null)
                 FluentEmptyState(
                   icon: FluentIcons.error_circle_24_regular,
-                  title: '检索推荐出错',
+                  title: '获取推荐失败',
                   message: error!,
                   action: FilledButton(
                     onPressed: onRefresh,
                     child: const Text('重试'),
                   ),
                 )
+              else if (tags.isEmpty && recs == null)
+                const FluentEmptyState(
+                  icon: FluentIcons.tag_16_regular,
+                  title: '添加游戏标签后可获取推荐',
+                )
               else if (recs == null)
                 FluentEmptyState(
                   icon: FluentIcons.sparkle_24_regular,
-                  title: '按库内标签发现新作',
-                  message: '点击下方按钮从 VNDB 检索匹配作品',
+                  title: '根据游戏标签从 VNDB 获取推荐',
                   action: FilledButton(
                     onPressed: onRefresh,
                     child: const Text('获取推荐'),
@@ -1564,10 +1515,9 @@ class _RecommendCard extends StatelessWidget {
                 FluentEmptyState(
                   icon: FluentIcons.sparkle_24_regular,
                   title: '暂无推荐',
-                  message: '网络不可用或库内标签太少，稍后再试',
                   action: Button(
                     onPressed: onRefresh,
-                    child: const Text('重新获取'),
+                    child: const Text('重试'),
                   ),
                 )
               else

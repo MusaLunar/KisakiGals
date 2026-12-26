@@ -2,10 +2,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kisakigals/core/constants.dart';
 import 'package:kisakigals/core/media_paths.dart';
 import 'package:kisakigals/data/db.dart';
 import 'package:kisakigals/data/game_repository.dart';
 import 'package:kisakigals/data/models.dart';
+import 'package:kisakigals/data/settings_store.dart';
+import 'package:kisakigals/services/playtime_tracker.dart';
+import 'package:kisakigals/services/process_monitor.dart';
 import 'package:kisakigals/services/window_capture.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -110,5 +114,65 @@ void main() {
       png.sublist(png.length - 12),
       equals([0, 0, 0, 0, 73, 69, 78, 68, 0xAE, 0x42, 0x60, 0x82]),
     );
+  });
+
+  test('SettingsStore persists per-game disableTopmost and global keepGuard',
+      () async {
+    final settings = SettingsStore(db);
+    expect(await settings.disableTopmostForGame(42), isFalse);
+    expect(await settings.keepDisableTopmost(), isFalse);
+
+    await settings.setDisableTopmostForGame(42, true);
+    await settings.setBool(SettingsStore.kKeepDisableTopmost, true);
+
+    expect(await settings.disableTopmostForGame(42), isTrue);
+    expect(await settings.disableTopmostForGame(43), isFalse);
+    expect(await settings.keepDisableTopmost(), isTrue);
+  });
+
+  test(
+      'PlaytimeTracker disableTopmost handles live toggle, one-shot completion, and continuous guard',
+      () async {
+    final tracker = PlaytimeTracker();
+    addTearDown(tracker.dispose);
+
+    final clearCalls = <Set<int>>[];
+    tracker.enumerateProcessesFn = () => const [
+          ProcInfo(4242, 100, 'sample_gal.exe'),
+        ];
+    tracker.foregroundPidFn = () => 4242;
+    tracker.onClearTopmost = (pids) {
+      clearCalls.add(Set<int>.from(pids));
+      return (matchedWindows: 1, clearedWindows: 1);
+    };
+
+    // 1. Default off: no topmost clearing on launch
+    tracker.startTracking(
+      gameId: 7,
+      exePath: r'C:\Games\Sample\sample_gal.exe',
+      directory: '',
+      mode: TimeTrackingMode.foreground,
+      disableTopmost: false,
+      keepDisableTopmost: false,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(clearCalls, isEmpty);
+
+    // 2. Live toggle ON while game is running -> immediately clears once
+    final liveRes = tracker.updateDisableTopmostForActiveGame(
+      7,
+      enabled: true,
+      keepGuard: false,
+    );
+    expect(liveRes.clearedWindows, 1);
+    expect(clearCalls.length, 1);
+    expect(clearCalls.single, equals({4242}));
+
+    // 3. Reload continuous guard -> enables periodic checks on next 2s tick
+    tracker.reloadKeepDisableTopmost(true);
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    expect(clearCalls.length, greaterThanOrEqualTo(2));
+
+    tracker.stopTracking(saveSession: false);
   });
 }

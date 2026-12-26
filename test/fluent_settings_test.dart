@@ -243,6 +243,22 @@ void main() {
     NoticeCenter.instance.clear();
     await tester.pump();
 
+    // Verify keep-disable-topmost toggle in launch section
+    final keepUntopmostSwitch =
+        find.byKey(const ValueKey('settings_keep_disable_topmost_switch'));
+    await tester.ensureVisible(keepUntopmostSwitch);
+    await tester.pump();
+    expect(
+      tester.widget<ToggleSwitch>(keepUntopmostSwitch).checked,
+      isFalse,
+    );
+    await tester.tap(keepUntopmostSwitch);
+    await tester.pump();
+    expect(
+      tester.widget<ToggleSwitch>(keepUntopmostSwitch).checked,
+      isTrue,
+    );
+
     // Section 2 & 3: Library & Network + Accounts & Sync headless safe states
     await tester.tap(find.byKey(const ValueKey('settings_nav_2')));
     await tester.pump();
