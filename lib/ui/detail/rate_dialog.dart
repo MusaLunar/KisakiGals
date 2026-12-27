@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../data/models.dart';
 import '../../providers.dart';
+import '../../services/rating_milestone_service.dart';
 import '../../services/upload/upload.dart';
 import '../fluent/fluent_dialogs.dart';
 import '../fluent/fluent_icons.dart';
@@ -93,6 +94,10 @@ class _RateGameDialogState extends State<_RateGameDialog> {
   List<SourceRecord> _sources = const [];
   final Map<String, String> _tokens = {};
   final Map<String, bool> _syncEnabled = {};
+  List<RatingDimension> _dimensions = RatingDimensionsStore.defaults;
+  late Map<String, double> _subRatings;
+  late Map<String, double> _initialSubRatings;
+  late bool _subRatingsExpanded;
   bool _loadingSources = false;
   bool _saving = false;
 
@@ -101,13 +106,24 @@ class _RateGameDialogState extends State<_RateGameDialog> {
     super.initState();
     _initialRating = (widget.game.userRating * 10).round() / 10.0;
     _rating = _initialRating;
+    _subRatings = Map<String, double>.from(widget.game.subRatings);
+    _initialSubRatings = Map<String, double>.from(widget.game.subRatings);
+    _subRatingsExpanded = _subRatings.isNotEmpty;
     _reviewCtrl = TextEditingController(text: widget.game.userReview);
     _markAsPlayed = widget.game.playStatus == PlayStatus.wish;
+    _loadDimensions();
     if (widget.initialSources != null) {
       _applySources(widget.initialSources!);
     } else {
       _loadSources();
     }
+  }
+
+  Future<void> _loadDimensions() async {
+    final s = tryAppServices();
+    if (s == null) return;
+    final dims = await RatingDimensionsStore.load(s.settings);
+    if (mounted) setState(() => _dimensions = dims);
   }
 
   @override
@@ -117,7 +133,9 @@ class _RateGameDialogState extends State<_RateGameDialog> {
   }
 
   bool get _isDirty =>
-      _rating != _initialRating || _reviewCtrl.text != widget.game.userReview;
+      _rating != _initialRating ||
+      _reviewCtrl.text != widget.game.userReview ||
+      _subRatings.toString() != _initialSubRatings.toString();
 
   Future<void> _requestCancel() async {
     if (_saving) return;
@@ -230,6 +248,13 @@ class _RateGameDialogState extends State<_RateGameDialog> {
       deviceId: widget.game.deviceId,
       relPath: widget.game.relPath,
       dirName: widget.game.dirName,
+      lockedFields: Set<String>.from(widget.game.lockedFields),
+      series: widget.game.series,
+      seriesOrder: widget.game.seriesOrder,
+      subRatings: {
+        for (final e in _subRatings.entries)
+          if (e.value > 0) e.key: (e.value * 10).round() / 10.0,
+      },
     )..sessionCount = widget.game.sessionCount;
 
     try {
@@ -242,7 +267,8 @@ class _RateGameDialogState extends State<_RateGameDialog> {
       widget.game
         ..userRating = finalRating
         ..userReview = finalReview
-        ..playStatus = nextStatus;
+        ..playStatus = nextStatus
+        ..subRatings = Map<String, double>.from(updated.subRatings);
 
       final synced = <String>[];
       final failed = <String>[];
@@ -460,6 +486,106 @@ class _RateGameDialogState extends State<_RateGameDialog> {
                 content: const Text('同时标记为「玩过」'),
               ),
             ],
+            const SizedBox(height: 12),
+            Expander(
+              initiallyExpanded: _subRatingsExpanded,
+              onStateChanged: (open) =>
+                  setState(() => _subRatingsExpanded = open),
+              header: Row(
+                children: [
+                  const Expanded(
+                    child: Text('多维分项评分与雷达图（仅本机，不上传外部平台）'),
+                  ),
+                  if (RatingDimensionsStore.computeWeightedScore(
+                          _subRatings, _dimensions) !=
+                      null)
+                    FluentBadge(
+                      text:
+                          '加权 ${RatingDimensionsStore.computeWeightedScore(_subRatings, _dimensions)!.toStringAsFixed(1)}',
+                    ),
+                ],
+              ),
+              content: !_subRatingsExpanded
+                  ? const SizedBox.shrink()
+                  : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: RatingRadarChart(
+                      dimensions: _dimensions,
+                      scores: _subRatings,
+                      size: 176,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final dim in _dimensions)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 72,
+                            child: Text(
+                              '${dim.label} (×${dim.weight.toStringAsFixed(1)})',
+                              style: theme.typography.caption,
+                            ),
+                          ),
+                          Expanded(
+                            child: Slider(
+                              value: (_subRatings[dim.key] ?? 0).clamp(0.0, 10.0),
+                              min: 0,
+                              max: 10,
+                              divisions: 20,
+                              onChanged: (v) => setState(() {
+                                final r = (v * 10).round() / 10.0;
+                                if (r <= 0) {
+                                  _subRatings.remove(dim.key);
+                                } else {
+                                  _subRatings[dim.key] = r;
+                                }
+                              }),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 34,
+                            child: Text(
+                              (_subRatings[dim.key] ?? 0) > 0
+                                  ? _subRatings[dim.key]!.toStringAsFixed(1)
+                                  : '—',
+                              textAlign: TextAlign.right,
+                              style: theme.typography.caption,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Button(
+                        onPressed: () {
+                          final calc = RatingDimensionsStore.computeWeightedScore(
+                            _subRatings,
+                            _dimensions,
+                          );
+                          if (calc != null) {
+                            setState(() => _rating = calc);
+                          }
+                        },
+                        child: const Text('按权重填入总分'),
+                      ),
+                      const SizedBox(width: 8),
+                      Button(
+                        onPressed: _subRatings.isEmpty
+                            ? null
+                            : () => setState(() => _subRatings.clear()),
+                        child: const Text('清空分项'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 14),
             InfoLabel(
               label: '短评',

@@ -3,7 +3,7 @@ library;
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-const int kSchemaVersion = 5;
+const int kSchemaVersion = 9;
 
 /// 打开应用数据库。[dbPath] 为完整文件路径（不做二次拼接）。
 Future<Database> openAppDb(String dbPath, {Database? inMemoryForTest}) async {
@@ -66,8 +66,160 @@ Future<Database> openAppDb(String dbPath, {Database? inMemoryForTest}) async {
           await db.execute(
               'CREATE INDEX IF NOT EXISTS idx_play_path_game ON play_path_nodes(game_id, created_at DESC)');
         }
+        // v6：会话跨设备稳定身份、补录/编辑备注与删除墓碑（KG-01）
+        if (oldV < 6) {
+          final cols = await db.rawQuery('PRAGMA table_info(game_sessions)');
+          final existing = {
+            for (final c in cols) (c['name'] ?? '').toString()
+          };
+          if (!existing.contains('session_uid')) {
+            await db.execute(
+                "ALTER TABLE game_sessions ADD COLUMN session_uid TEXT NOT NULL DEFAULT ''");
+          }
+          if (!existing.contains('note')) {
+            await db.execute(
+                "ALTER TABLE game_sessions ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+          }
+          if (!existing.contains('manual')) {
+            await db.execute(
+                'ALTER TABLE game_sessions ADD COLUMN manual INTEGER NOT NULL DEFAULT 0');
+          }
+          if (!existing.contains('updated_at')) {
+            await db.execute(
+                "ALTER TABLE game_sessions ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS game_session_tombstones (
+              game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+              session_uid TEXT NOT NULL,
+              deleted_at TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY(game_id, session_uid)
+            )
+          ''');
+        }
+        // v7：字段锁、系列归属、自定义合集与筛选预设（KG-05 / KG-04）
+        if (oldV < 7) {
+          final gameCols = await db.rawQuery('PRAGMA table_info(games)');
+          final existingGameCols = {
+            for (final c in gameCols) (c['name'] ?? '').toString()
+          };
+          if (!existingGameCols.contains('locked_fields')) {
+            await db.execute(
+                "ALTER TABLE games ADD COLUMN locked_fields TEXT NOT NULL DEFAULT '[]'");
+          }
+          if (!existingGameCols.contains('series')) {
+            await db.execute(
+                "ALTER TABLE games ADD COLUMN series TEXT NOT NULL DEFAULT ''");
+          }
+          if (!existingGameCols.contains('series_order')) {
+            await db.execute(
+                'ALTER TABLE games ADD COLUMN series_order REAL NOT NULL DEFAULT 0');
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS collections (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL UNIQUE,
+              description TEXT NOT NULL DEFAULT '',
+              sort_order INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS game_collections (
+              collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+              game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+              added_at TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY(collection_id, game_id)
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS filter_presets (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL UNIQUE,
+              filter_json TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+        }
+        // v8：路线/章节进度、进度历史与防剧透标记（KG-10）
+        if (oldV < 8) {
+          final ppCols = await db.rawQuery('PRAGMA table_info(play_path_nodes)');
+          final existingPp = {
+            for (final c in ppCols) (c['name'] ?? '').toString()
+          };
+          if (!existingPp.contains('is_spoiler')) {
+            await db.execute(
+                'ALTER TABLE play_path_nodes ADD COLUMN is_spoiler INTEGER NOT NULL DEFAULT 0');
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS game_routes (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+              title TEXT NOT NULL,
+              chapter TEXT NOT NULL DEFAULT '',
+              status TEXT NOT NULL DEFAULT 'todo',
+              progress_percent INTEGER NOT NULL DEFAULT 0,
+              is_spoiler INTEGER NOT NULL DEFAULT 0,
+              note TEXT NOT NULL DEFAULT '',
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS game_progress_history (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+              route_id INTEGER,
+              route_title TEXT NOT NULL DEFAULT '',
+              chapter TEXT NOT NULL DEFAULT '',
+              progress_percent INTEGER NOT NULL DEFAULT 0,
+              note TEXT NOT NULL DEFAULT '',
+              is_spoiler INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL
+            )
+          ''');
+        }
+        // v9：多维分项评分与本地角色收藏（KG-15 / KG-16）
+        if (oldV < 9) {
+          final gameCols = await db.rawQuery('PRAGMA table_info(games)');
+          final existingGameCols = {
+            for (final c in gameCols) (c['name'] ?? '').toString()
+          };
+          if (!existingGameCols.contains('sub_ratings')) {
+            await db.execute(
+                "ALTER TABLE games ADD COLUMN sub_ratings TEXT NOT NULL DEFAULT '{}'");
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS favorite_characters (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              char_uid TEXT NOT NULL UNIQUE,
+              game_id INTEGER REFERENCES games(id) ON DELETE SET NULL,
+              game_name TEXT NOT NULL DEFAULT '',
+              developer TEXT NOT NULL DEFAULT '',
+              name TEXT NOT NULL,
+              original_name TEXT NOT NULL DEFAULT '',
+              role TEXT NOT NULL DEFAULT 'main',
+              voice_actors TEXT NOT NULL DEFAULT '[]',
+              image_path TEXT NOT NULL DEFAULT '',
+              source TEXT NOT NULL DEFAULT '',
+              source_id TEXT NOT NULL DEFAULT '',
+              note TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL
+            )
+          ''');
+        }
       },
       onOpen: (db) async {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS game_imported_playtime (
+            game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+            source_key TEXT NOT NULL,
+            seconds INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY(game_id, source_key)
+          )
+        ''');
         final batch = db.batch();
         for (final idx in kPerformanceIndexes) {
           batch.execute(idx);
@@ -91,6 +243,13 @@ const List<String> kPerformanceIndexes = [
   'CREATE INDEX IF NOT EXISTS idx_sources_game ON game_sources(game_id)',
   'CREATE INDEX IF NOT EXISTS idx_sources_lookup ON game_sources(source, source_id)',
   'CREATE INDEX IF NOT EXISTS idx_play_path_game ON play_path_nodes(game_id, created_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_uid ON game_sessions(game_id, session_uid)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_closed ON game_sessions(closed)',
+  'CREATE INDEX IF NOT EXISTS idx_games_series ON games(series)',
+  'CREATE INDEX IF NOT EXISTS idx_game_collections_game ON game_collections(game_id)',
+  'CREATE INDEX IF NOT EXISTS idx_routes_game ON game_routes(game_id, updated_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_progress_history_game ON game_progress_history(game_id, created_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_fav_chars_game ON favorite_characters(game_id)',
 ];
 
 const List<String> kCreateTables = [
@@ -123,7 +282,11 @@ const List<String> kCreateTables = [
     save_path TEXT NOT NULL DEFAULT '',
     device_id TEXT NOT NULL DEFAULT '',
     rel_path TEXT NOT NULL DEFAULT '',
-    dir_name TEXT NOT NULL DEFAULT ''
+    dir_name TEXT NOT NULL DEFAULT '',
+    locked_fields TEXT NOT NULL DEFAULT '[]',
+    series TEXT NOT NULL DEFAULT '',
+    series_order REAL NOT NULL DEFAULT 0,
+    sub_ratings TEXT NOT NULL DEFAULT '{}'
   )''',
   '''
   CREATE TABLE game_sources (
@@ -155,10 +318,29 @@ const List<String> kCreateTables = [
     seconds INTEGER NOT NULL,
     date TEXT NOT NULL,
     hour INTEGER NOT NULL,
-    closed INTEGER NOT NULL DEFAULT 1
+    closed INTEGER NOT NULL DEFAULT 1,
+    session_uid TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    manual INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
   )''',
   'CREATE INDEX idx_sessions_game ON game_sessions(game_id)',
   'CREATE INDEX idx_sessions_date ON game_sessions(date)',
+  '''
+  CREATE TABLE game_session_tombstones (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    session_uid TEXT NOT NULL,
+    deleted_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(game_id, session_uid)
+  )''',
+  '''
+  CREATE TABLE game_imported_playtime (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    source_key TEXT NOT NULL,
+    seconds INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(game_id, source_key)
+  )''',
   '''
   CREATE TABLE daily_stats (
     game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
@@ -184,8 +366,74 @@ const List<String> kCreateTables = [
     game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
     image_path TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
+    is_spoiler INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
   )''',
   'CREATE INDEX idx_play_path_game ON play_path_nodes(game_id, created_at DESC)',
+  '''
+  CREATE TABLE collections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )''',
+  '''
+  CREATE TABLE game_collections (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    added_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(collection_id, game_id)
+  )''',
+  '''
+  CREATE TABLE filter_presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    filter_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )''',
+  '''
+  CREATE TABLE game_routes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    chapter TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo',
+    progress_percent INTEGER NOT NULL DEFAULT 0,
+    is_spoiler INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  )''',
+  '''
+  CREATE TABLE game_progress_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    route_id INTEGER,
+    route_title TEXT NOT NULL DEFAULT '',
+    chapter TEXT NOT NULL DEFAULT '',
+    progress_percent INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    is_spoiler INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )''',
+  '''
+  CREATE TABLE favorite_characters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    char_uid TEXT NOT NULL UNIQUE,
+    game_id INTEGER REFERENCES games(id) ON DELETE SET NULL,
+    game_name TEXT NOT NULL DEFAULT '',
+    developer TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    original_name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'main',
+    voice_actors TEXT NOT NULL DEFAULT '[]',
+    image_path TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    source_id TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  )''',
 ];

@@ -16,13 +16,17 @@ import '../../data/models.dart';
 import '../../data/settings_store.dart';
 import '../../main.dart' show shotBoundaryKey;
 import '../../providers.dart';
+import '../../services/export_diagnostics_service.dart';
+import '../../services/game_launcher.dart';
 import '../../services/playtime_tracker.dart';
+import '../../services/process_monitor.dart';
 import '../../services/save_backup.dart';
 import '../add/add_game_page.dart';
 import '../ai/ai_page.dart';
 import '../detail/game_detail_page.dart';
 import '../discover/discover_page.dart';
 import '../fluent/fluent_chrome.dart';
+import '../fluent/fluent_dialogs.dart';
 import '../fluent/fluent_icons.dart';
 import '../fluent/fluent_motion.dart';
 import '../fluent/fluent_notices.dart';
@@ -33,6 +37,7 @@ import '../library/game_actions.dart';
 import '../library/library_page.dart';
 import '../settings/settings_page.dart';
 import '../stats/stats_page.dart';
+import '../widgets/onboarding_dialog.dart';
 import 'tabs.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -72,6 +77,32 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   Timer? _libSearchTimer;
+  int _lastImport = 0;
+  int _lastSync = 0;
+  bool _hadConflicts = false;
+  void _onSync() {
+    final dav = tryAppServices()?.dav;
+    if (!mounted || dav == null || dav.busy) return;
+    if (dav.revision != _lastSync) {
+      _lastSync = dav.revision;
+      bumpLibrary(ref);
+      ref.read(playPathVersionProvider.notifier).state++;
+    }
+    if (!_hadConflicts && dav.conflicts.isNotEmpty) {
+      showNotice('WebDAV 有待确认的修改，请到「账号与云同步」处理');
+    }
+    _hadConflicts = dav.conflicts.isNotEmpty;
+  }
+
+  void _onImported() {
+    final importer = tryAppServices()?.importer;
+    if (!mounted || importer == null) return;
+    if (_lastImport != importer.libraryRevision) {
+      _lastImport = importer.libraryRevision;
+      bumpLibrary(ref);
+    }
+    if (importer.notice.isNotEmpty) showNotice(importer.notice);
+  }
   bool _isMaximized = false;
 
   @override
@@ -115,14 +146,35 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         lastCoverRefetch = 0;
         showNotice('已自动补回 $count 张缺失封面');
       }
+      if (lastRecoveredSessions > 0) {
+        final count = lastRecoveredSessions;
+        lastRecoveredSessions = 0;
+        showNotice('已自动恢复 $count 条上次异常中断的游玩计时');
+      }
+      final svc = tryAppServices();
+      if (svc != null) {
+        Future<void>(() async {
+          final count = await svc.repo.gameCount();
+          final shouldShow = await OnboardingPolicy.shouldShowFirstRun(
+            settings: svc.settings,
+            gameCount: count,
+          );
+          if (shouldShow && mounted) {
+            await showFirstRunOnboardingDialog(context, ref);
+          }
+        });
+      }
     });
 
     final services = tryAppServices();
     if (services != null) {
+      services.importer.addListener(_onImported);
+      services.dav.addListener(_onSync);
       _sessionSub = services.tracker.onSessionEnd.listen((event) async {
         if (event.session != null) {
           await services.repo.addSession(event.session!);
           await _maybeAutoBackupSave(event.gameId);
+          services.dav.schedule();
           if (mounted) {
             invalidateDailyTrend(event.gameId);
             ref.read(libraryVersionProvider.notifier).state++;
@@ -228,6 +280,8 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
 
   @override
   void dispose() {
+    tryAppServices()?.importer.removeListener(_onImported);
+    tryAppServices()?.dav.removeListener(_onSync);
     if (widget.enableWindowHooks) {
       windowManager.removeListener(this);
     }
@@ -527,9 +581,20 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
           ),
         ],
       ),
-      paneBodyBuilder: (_, __) => _LazyKeepAliveTabStack(
-        currentTab: tab,
-        builder: _pageFor,
+      paneBodyBuilder: (_, __) => Column(
+        children: [
+          Expanded(
+            child: _LazyKeepAliveTabStack(
+              currentTab: tab,
+              builder: _pageFor,
+            ),
+          ),
+          if (trackingId != null)
+            _GlobalRunningBar(
+              gameId: trackingId,
+              games: games,
+            ),
+        ],
       ),
     );
   }
@@ -1147,6 +1212,248 @@ class _ActiveTrackingPillState extends ConsumerState<_ActiveTrackingPill> {
           ),
         );
       },
+    );
+  }
+}
+
+/// 全局可折叠运行栏（KG-07）：跨页面持续展示计时、空闲/静音状态、截图、超分、进程选择、
+/// 停止计时（不杀进程）与需二次确认的关闭游戏操作。
+class _GlobalRunningBar extends ConsumerStatefulWidget {
+  final int gameId;
+  final List<Game> games;
+
+  const _GlobalRunningBar({
+    required this.gameId,
+    required this.games,
+  });
+
+  @override
+  ConsumerState<_GlobalRunningBar> createState() => _GlobalRunningBarState();
+}
+
+class _GlobalRunningBarState extends ConsumerState<_GlobalRunningBar> {
+  Timer? _ticker;
+  bool _collapsed = false;
+  int _seconds = 0;
+  bool _idlePaused = false;
+  bool _bgMuted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final services = tryAppServices();
+    if (services != null) {
+      _syncState();
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _syncState());
+    }
+  }
+
+  void _syncState() {
+    final services = tryAppServices();
+    if (!mounted || services == null) return;
+    final t = services.tracker;
+    if (_seconds != t.liveSeconds ||
+        _idlePaused != t.isIdlePaused ||
+        _bgMuted != t.isBackgroundMuted) {
+      setState(() {
+        _seconds = t.liveSeconds;
+        _idlePaused = t.isIdlePaused;
+        _bgMuted = t.isBackgroundMuted;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  String _fmtClock(int s) {
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final sec = s % 60;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
+  }
+
+  Game? _findGame() {
+    for (final g in widget.games) {
+      if (g.id == widget.gameId) return g;
+    }
+    return null;
+  }
+
+  Future<void> _pickTrackedProcess() async {
+    final services = tryAppServices();
+    if (services == null) return;
+    final procs = enumerateProcesses()
+        .map((e) => e.exeFile)
+        .where((n) => n.toLowerCase().endsWith('.exe'))
+        .toSet()
+        .toList()
+      ..sort();
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => ContentDialog(
+        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
+        title: const Text('选择要追踪的游戏进程'),
+        content: SizedBox(
+          width: 360,
+          height: 300,
+          child: ListView.builder(
+            itemCount: procs.length,
+            itemBuilder: (_, i) => ListTile(
+              title: Text(procs[i]),
+              onPressed: () => Navigator.pop(ctx, procs[i]),
+            ),
+          ),
+        ),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (chosen != null && chosen.isNotEmpty) {
+      services.tracker.setPreferredProcessName(chosen);
+      showNotice('已切换追踪进程：$chosen');
+    }
+  }
+
+  Future<void> _confirmCloseGame(String title) async {
+    final services = tryAppServices();
+    if (services == null) return;
+    final ok = await showFluentConfirmDialog(
+      context,
+      title: '关闭游戏进程',
+      content: '确定要结束「$title」的游戏进程吗？未保存的游戏进度可能会丢失。\n\n若仅需结束计时并保留游戏运行，请使用「停止计时」。',
+      confirmLabel: '确认关闭游戏',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final pids = services.tracker.currentMatchedPids();
+    final closed = await GameLauncher.terminateProcesses(pids);
+    stopActiveGameSession(ref);
+    showNotice(closed > 0 ? '已关闭游戏进程并结算游玩时长' : '未找到存活游戏进程，已结算计时');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = FluentTheme.of(context);
+    final accent = theme.accentInk;
+    final services = tryAppServices();
+    final game = _findGame();
+    final title = game?.displayName ?? '正在运行的游戏';
+    final isScaling = services?.magpie.isScaling == true;
+
+    return Container(
+      key: const ValueKey('global_running_bar'),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: _collapsed ? 5 : 8,
+      ),
+      decoration: BoxDecoration(
+        color: theme.surfaceCard,
+        border: Border(top: BorderSide(color: theme.dividerHairline)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: _idlePaused ? theme.textTertiary : accent,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.typography.bodyStrong,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            _fmtClock(_seconds),
+            style: theme.typography.bodyStrong?.copyWith(
+              color: accent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (_idlePaused) ...[
+            const SizedBox(width: 8),
+            const FluentBadge(text: '空闲已暂停'),
+          ],
+          if (_bgMuted) ...[
+            const SizedBox(width: 6),
+            const FluentBadge(text: '后台已静音'),
+          ],
+          const Spacer(),
+          if (!_collapsed) ...[
+            if (services?.gamepad.isActive == true) ...[
+              Button(
+                onPressed: () {
+                  services?.gamepad.disableImmediately();
+                  setState(() {});
+                  showNotice('已快速停用手柄映射');
+                },
+                child: const Text('停用手柄'),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Button(
+              onPressed: () =>
+                  services?.tracker.captureCurrentGameWindow(),
+              child: const Text('截图'),
+            ),
+            const SizedBox(width: 6),
+            Button(
+              onPressed: () =>
+                  services?.magpie.toggleScalingForActiveGame(),
+              child: Text(isScaling ? '停止超分' : '超分'),
+            ),
+            const SizedBox(width: 6),
+            Button(
+              onPressed: _pickTrackedProcess,
+              child: const Text('选进程'),
+            ),
+            const SizedBox(width: 6),
+            Button(
+              key: const ValueKey('running_bar_stop_tracking'),
+              onPressed: () => stopActiveGameSession(ref),
+              child: const Text('停止计时'),
+            ),
+            const SizedBox(width: 6),
+            Button(
+              key: const ValueKey('running_bar_close_game'),
+              onPressed: () => _confirmCloseGame(title),
+              child: Text(
+                '关闭游戏',
+                style: TextStyle(color: theme.dangerInk),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Tooltip(
+            message: _collapsed ? '展开运行栏' : '折叠运行栏',
+            child: IconButton(
+              key: const ValueKey('running_bar_collapse_toggle'),
+              icon: Icon(
+                _collapsed
+                    ? FluentIcons.chevron_up_16_regular
+                    : FluentIcons.chevron_down_16_regular,
+                size: 14,
+              ),
+              onPressed: () => setState(() => _collapsed = !_collapsed),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

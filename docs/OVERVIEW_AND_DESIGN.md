@@ -1,7 +1,7 @@
 # KisakiGals 项目功能概述与设计规范
 
-> **项目定位**：Windows 桌面端 Galgame（视觉小说）本地收藏、游玩时长追踪、插件扩展与多源百科探索管理器  
-> **当前版本**：`v1.2.1`  
+> **项目定位**：Windows 桌面端 Galgame（视觉小说）本地收藏、游玩时长追踪、插件扩展与多源百科探索管理器
+> **当前版本**：`1.3.0-early-access.1`（Early Access 预发布版）
 > **技术栈**：Flutter 3.x (Windows Desktop · Fluent 2 / `fluent_ui`) + Riverpod + SQLite (FFI) + Win32 / GDI+ / DWM Native C++
 
 ---
@@ -26,7 +26,11 @@
 
 - **🧩 开放插件系统与官方插件市场**（[`lib/services/plugin_system.dart`](../lib/services/plugin_system.dart)、[`docs/PLUGIN_DEVELOPMENT.md`](PLUGIN_DEVELOPMENT.md)）：
   - 支持从官方聚合市场（[`plugins/index.json`](../plugins/index.json)）浏览与通过多 GitHub 镜像加速下载安装，或导入本地 `.zip` 插件包；严格校验 Manifest v1 Schema、权限白名单、SHA-256 校验和与 Zip Slip 路径安全。
-  - 原内置 Locale Emulator 功能独立为 [`locale-emulator`](../plugins/locale-emulator) 插件（致谢 [`xupefei/Locale-Emulator`](https://github.com/xupefei/Locale-Emulator)），由用户在插件配置中指定 `LEProc.exe` 路径与缺失回退策略。
+  - 官方市场提供可用的自包含 [`locale-emulator`](../plugins/locale-emulator) 转区启动插件（致谢 [`xupefei/Locale-Emulator`](https://github.com/xupefei/Locale-Emulator)），并支持可选 Magpie 超分插件接入（基于 [`Blinue/Magpie`](https://github.com/Blinue/Magpie)，独立引擎包暂不可下载，不随主程序提供）。
+- **⏱️ 进程追踪、加密云同步与大文件安全管理**：
+  - 支持会话补录/编辑/删除、崩溃未闭合会话幂等恢复、空闲暂停与切后台静音恢复、WebDAV 与可选 S3 兼容后端加密同步（含冲突预览与会话墓碑）、安全跨盘移动、以及有界内存流式 ZIP 封存与未加密 `.zip` 隔离解压。
+- **📦 外部迁入、脱敏诊断与本机只读 MCP**：
+  - 支持多管理器只读预览迁入与幂等累计时长账本、CSV/JSON/Markdown 导出、严格脱敏诊断包及默认关闭的 `127.0.0.1` 只读 MCP 接口。
 - **⏱️ 毫秒级进程监控与热键截屏**（[`lib/services/playtime_tracker.dart`](../lib/services/playtime_tracker.dart)、[`lib/services/window_capture.dart`](../lib/services/window_capture.dart)）：
   - 支持仅前台有效计时或进程存活计时；游戏追踪期间按全局热键自动截取游戏窗口并在后台 Isolate PNG 编码落盘。
 - **🖥️ Fluent 2 原生托盘右键交互窗**（[`windows/runner/tray_popup.cpp`](../windows/runner/tray_popup.cpp)）：

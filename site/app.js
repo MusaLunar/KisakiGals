@@ -1,6 +1,7 @@
 const REPO = 'MusaLunar/KisakiGals';
-const GH_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+const GH_API_BASE = `https://api.github.com/repos/${REPO}`;
 const MIRROR_STORAGE_KEY = 'kisaki_download_mirror';
+const SHA256_RE = /^[a-f0-9]{64}$/i;
 
 const MIRRORS = {
   'gh-proxy': {
@@ -64,36 +65,101 @@ const SCREENS = {
 };
 
 let releaseData = {
-  version: '1.2.1',
-  tag: 'v1.2.1',
-  date: '2026-12-26',
+  version: '1.3.0-early-access.1',
+  tag: '1.3.0-early-access.1',
+  prerelease: true,
+  channel: 'early-access',
+  date: '2026-12-27',
   customMirrorBase: '',
-  releasePage: `https://github.com/${REPO}/releases/tag/v1.2.1`,
+  releasePage: `https://github.com/${REPO}/releases/tag/1.3.0-early-access.1`,
+  stableReleasePage: `https://github.com/${REPO}/releases/latest`,
+  stableTag: '1.2.1',
+  checksumsUrl: `https://github.com/${REPO}/releases/download/1.3.0-early-access.1/SHA256SUMS.txt`,
   assets: {
     setup: {
-      name: 'KisakiGals-1.2.1-setup.exe',
-      size: 0,
-      sha256: '',
-      url: `https://github.com/${REPO}/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe`,
+      name: 'KisakiGals-1.3.0-early-access.1-setup.exe',
+      size: 32926227,
+      sha256: '14a96c85cbc53afe0ba047ad89e9c2379344e5180563bb527dccd346d31dd910',
+      url: `https://github.com/${REPO}/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-setup.exe`,
     },
     portable: {
-      name: 'KisakiGals-1.2.1-portable.zip',
-      size: 0,
-      sha256: '',
-      url: `https://github.com/${REPO}/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip`,
+      name: 'KisakiGals-1.3.0-early-access.1-portable.zip',
+      size: 39891388,
+      sha256: 'b33a679b5ee8042b9baf54a58926d12057672695bfebba6418aae6802f9aa1f0',
+      url: `https://github.com/${REPO}/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-portable.zip`,
     },
   },
 };
 
 let currentMirror = resolveInitialMirror();
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function resolveInitialMirror() {
   try {
-    const saved = localStorage.getItem(MIRROR_STORAGE_KEY);
-    if (saved && Object.hasOwn(MIRRORS, saved)) return saved;
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(MIRROR_STORAGE_KEY);
+      if (saved && Object.hasOwn(MIRRORS, saved)) return saved;
+    }
   } catch {}
-  return (navigator.language || 'zh-CN').toLowerCase().startsWith('zh') ? 'gh-proxy' : 'direct';
+  const lang = typeof navigator !== 'undefined' ? (navigator.language || 'zh-CN') : 'zh-CN';
+  return lang.toLowerCase().startsWith('zh') ? 'gh-proxy' : 'direct';
+}
+
+export function normalizeVersionFromTag(tag) {
+  return String(tag || '').trim().replace(/^v/i, '');
+}
+
+export function parseSemver(ver) {
+  const clean = normalizeVersionFromTag(ver);
+  const m = clean.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    pre: m[4] ? m[4].split('.') : [],
+  };
+}
+
+export function compareVersions(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return 0;
+  for (const key of ['major', 'minor', 'patch']) {
+    if (pa[key] !== pb[key]) return pa[key] > pb[key] ? 1 : -1;
+  }
+  const aPre = pa.pre;
+  const bPre = pb.pre;
+  if (aPre.length === 0 && bPre.length === 0) return 0;
+  if (aPre.length === 0) return 1;
+  if (bPre.length === 0) return -1;
+  const len = Math.max(aPre.length, bPre.length);
+  for (let i = 0; i < len; i++) {
+    if (i >= aPre.length) return -1;
+    if (i >= bPre.length) return 1;
+    const ai = aPre[i];
+    const bi = bPre[i];
+    const aNum = /^\d+$/.test(ai);
+    const bNum = /^\d+$/.test(bi);
+    if (aNum && bNum) {
+      const diff = Number(ai) - Number(bi);
+      if (diff !== 0) return diff > 0 ? 1 : -1;
+    } else if (aNum !== bNum) {
+      return aNum ? -1 : 1;
+    } else if (ai !== bi) {
+      return ai > bi ? 1 : -1;
+    }
+  }
+  return 0;
+}
+
+export function extractAssetDigestSha256(asset) {
+  const raw = String(asset?.digest || '').trim();
+  const m = raw.match(/^sha256:([a-f0-9]{64})$/i);
+  return m ? m[1].toLowerCase() : '';
 }
 
 function formatBytes(bytes) {
@@ -110,8 +176,15 @@ function resolveDownloadUrl(rawUrl) {
   return (MIRRORS[currentMirror] || MIRRORS.direct).buildUrl(rawUrl);
 }
 
+function isValidSha256(val) {
+  return typeof val === 'string' && SHA256_RE.test(val.trim());
+}
+
 function renderRelease() {
-  const tag = releaseData.tag || `v${releaseData.version}`;
+  const tag = releaseData.tag || releaseData.version;
+  const isPrerelease = Boolean(releaseData.prerelease);
+  const channelLabel = isPrerelease ? '抢先体验版' : '正式版';
+  const stableTag = releaseData.stableTag || '1.2.1';
   const { setup, portable } = releaseData.assets;
 
   const setText = (id, text) => {
@@ -120,20 +193,35 @@ function renderRelease() {
   };
 
   setText('hero-version', tag);
+  const channelEl = document.getElementById('hero-channel');
+  if (channelEl) {
+    channelEl.textContent = isPrerelease ? '抢先体验' : '正式版';
+    channelEl.dataset.prerelease = String(isPrerelease);
+  }
+  setText('download-version-inline', tag);
   setText('hero-download-label', `下载 ${tag} 安装包`);
   setText('setup-filename', setup.name);
   setText('setup-size', formatBytes(setup.size));
-  setText('setup-sha256', setup.sha256 ? setup.sha256 : 'SHA-256 同步中');
+  setText('setup-sha256', isValidSha256(setup.sha256) ? setup.sha256 : 'SHA-256 同步中');
   setText('portable-filename', portable.name);
   setText('portable-size', formatBytes(portable.size));
-  setText('portable-sha256', portable.sha256 ? portable.sha256 : 'SHA-256 同步中');
+  setText('portable-sha256', isValidSha256(portable.sha256) ? portable.sha256 : 'SHA-256 同步中');
+
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    const key = btn.dataset.copyTarget === 'setup-sha256' ? 'setup' : 'portable';
+    btn.disabled = !isValidSha256(releaseData.assets[key]?.sha256);
+  });
 
   const setupHref = resolveDownloadUrl(setup.url);
   const portableHref = resolveDownloadUrl(portable.url);
+  const releasePage = releaseData.releasePage || `https://github.com/${REPO}/releases/tag/${encodeURIComponent(tag)}`;
+  const stablePage = releaseData.stableReleasePage || `https://github.com/${REPO}/releases/latest`;
+  const checksumsHref =
+    releaseData.checksumsUrl || `https://github.com/${REPO}/releases/download/${encodeURIComponent(tag)}/SHA256SUMS.txt`;
 
   const bindHref = (id, href) => {
     const el = document.getElementById(id);
-    if (el) el.href = href;
+    if (el && href) el.href = href;
   };
 
   bindHref('hero-download-btn', setupHref);
@@ -141,10 +229,17 @@ function renderRelease() {
   bindHref('setup-direct-link', setup.url);
   bindHref('portable-download-link', portableHref);
   bindHref('portable-direct-link', portable.url);
-  bindHref('all-releases-link', releaseData.releasePage || `https://github.com/${REPO}/releases`);
+  bindHref('checksums-link', checksumsHref);
+  bindHref('release-notes-link', releasePage);
+  bindHref('stable-release-link', stablePage);
+  bindHref('hero-stable-link', stablePage);
+  bindHref('all-releases-link', `https://github.com/${REPO}/releases`);
+
+  setText('stable-release-link', `正式稳定版 (${stableTag})`);
+  setText('hero-stable-link', `正式稳定版 (${stableTag})`);
 
   const routeName = (MIRRORS[currentMirror] || MIRRORS.direct).label;
-  setText('release-sync-note', `${tag} · 当前线路：${routeName} · 内置运行库与思源黑体`);
+  setText('release-sync-note', `${tag} · ${channelLabel} · 当前线路：${routeName} · 内置运行库与思源黑体`);
   setText(
     'hero-mirror-label',
     currentMirror === 'direct'
@@ -157,65 +252,176 @@ function renderRelease() {
   });
 }
 
+export function applyBundledManifest(current, candidate) {
+  if (!candidate || typeof candidate !== 'object') return { applied: false, data: current };
+  const tag = String(candidate.tag || '').trim();
+  if (!tag || /^plugins-/i.test(tag)) return { applied: false, data: current };
+
+  const version = normalizeVersionFromTag(candidate.version || tag);
+  if (!parseSemver(version)) return { applied: false, data: current };
+
+  const setup = candidate.assets?.setup;
+  const portable = candidate.assets?.portable;
+  if (!setup?.name || !setup?.url || !portable?.name || !portable?.url) {
+    return { applied: false, data: current };
+  }
+
+  const expectedSetup = `KisakiGals-${version}-setup.exe`.toLowerCase();
+  const expectedPortable = `KisakiGals-${version}-portable.zip`.toLowerCase();
+  if (
+    String(setup.name).toLowerCase() !== expectedSetup ||
+    String(portable.name).toLowerCase() !== expectedPortable
+  ) {
+    return { applied: false, data: current };
+  }
+
+  // Prevent stale cached release.json (e.g. old 1.2.1) from downgrading the current release.
+  const cmp = compareVersions(version, current.version || current.tag);
+  if (cmp < 0) {
+    return { applied: false, data: current };
+  }
+
+  const next = {
+    ...current,
+    ...candidate,
+    version,
+    tag,
+    prerelease: typeof candidate.prerelease === 'boolean' ? candidate.prerelease : Boolean(parseSemver(version)?.pre.length),
+    channel:
+      candidate.channel ||
+      ((typeof candidate.prerelease === 'boolean' ? candidate.prerelease : Boolean(parseSemver(version)?.pre.length))
+        ? 'early-access'
+        : 'stable'),
+    assets: {
+      setup: {
+        name: setup.name,
+        size: Number(setup.size) > 0 ? Number(setup.size) : (cmp === 0 ? current.assets.setup.size : 0),
+        sha256: isValidSha256(setup.sha256) ? setup.sha256.toLowerCase() : (cmp === 0 && Number(setup.size) === Number(current.assets.setup.size) ? current.assets.setup.sha256 : ''),
+        url: setup.url,
+      },
+      portable: {
+        name: portable.name,
+        size: Number(portable.size) > 0 ? Number(portable.size) : (cmp === 0 ? current.assets.portable.size : 0),
+        sha256: isValidSha256(portable.sha256) ? portable.sha256.toLowerCase() : (cmp === 0 && Number(portable.size) === Number(current.assets.portable.size) ? current.assets.portable.sha256 : ''),
+        url: portable.url,
+      },
+    },
+  };
+  return { applied: true, data: next };
+}
+
 async function loadBundledRelease() {
   try {
     const res = await fetch('release.json', { cache: 'no-cache' });
     if (res.ok) {
       const json = await res.json();
-      if (json?.assets?.setup && json?.assets?.portable) {
-        releaseData = json;
+      const merged = applyBundledManifest(releaseData, json);
+      if (merged.applied) {
+        releaseData = merged.data;
         renderRelease();
       }
     }
   } catch {}
 }
 
+export function extractValidatedRelease(rel) {
+  if (!rel || rel.draft === true) return null;
+  const tag = String(rel.tag_name || '').trim();
+  if (!tag || /^plugins-/i.test(tag)) return null;
+  if (!Array.isArray(rel.assets) || rel.assets.length === 0) return null;
+
+  const version = normalizeVersionFromTag(tag);
+  const expectedSetup = `KisakiGals-${version}-setup.exe`.toLowerCase();
+  const expectedPortable = `KisakiGals-${version}-portable.zip`.toLowerCase();
+
+  const setupAsset = rel.assets.find(
+    (a) => typeof a?.name === 'string' && a.name.toLowerCase() === expectedSetup,
+  );
+  const portableAsset = rel.assets.find(
+    (a) => typeof a?.name === 'string' && a.name.toLowerCase() === expectedPortable,
+  );
+  if (!setupAsset || !portableAsset) return null;
+  if (!setupAsset.browser_download_url || !portableAsset.browser_download_url) return null;
+  if (!(setupAsset.size > 0) || !(portableAsset.size > 0)) return null;
+
+  const sumsAsset = rel.assets.find(
+    (a) => typeof a?.name === 'string' && /^SHA256SUMS\.txt$/i.test(a.name),
+  );
+  return { tag, version, prerelease: Boolean(rel.prerelease), setupAsset, portableAsset, sumsAsset: sumsAsset || null };
+}
+
+export function applyGitHubRelease(current, rel) {
+  const targetTag = String(current.tag || '').trim();
+  const valid = extractValidatedRelease(rel);
+  if (!valid) return { applied: false, data: current };
+
+  // Must match explicit targetTag or be a strictly newer release (never downgrade).
+  const cmp = compareVersions(valid.version, current.version || current.tag);
+  if (valid.tag !== targetTag && cmp <= 0) {
+    return { applied: false, data: current };
+  }
+
+  const { tag, version, prerelease, setupAsset, portableAsset, sumsAsset } = valid;
+  const resolveSha = (key, asset) => {
+    const digestSha = extractAssetDigestSha256(asset);
+    if (digestSha) return digestSha;
+    const prev = current.assets[key];
+    const sameTag = current.tag === tag;
+    const sameName = prev?.name === asset.name;
+    const sameSize = Number(prev?.size) > 0 && Number(prev?.size) === Number(asset.size);
+    return sameTag && sameName && sameSize && isValidSha256(prev?.sha256) ? prev.sha256.toLowerCase() : '';
+  };
+
+  return {
+    applied: true,
+    data: {
+      ...current,
+      version,
+      tag,
+      prerelease,
+      channel: prerelease ? 'early-access' : 'stable',
+      date: (rel.published_at || '').slice(0, 10) || current.date,
+      releasePage: rel.html_url || current.releasePage,
+      checksumsUrl: sumsAsset
+        ? sumsAsset.browser_download_url
+        : (current.tag === tag ? current.checksumsUrl : ''),
+      assets: {
+        setup: {
+          name: setupAsset.name,
+          size: setupAsset.size,
+          sha256: resolveSha('setup', setupAsset),
+          url: setupAsset.browser_download_url,
+        },
+        portable: {
+          name: portableAsset.name,
+          size: portableAsset.size,
+          sha256: resolveSha('portable', portableAsset),
+          url: portableAsset.browser_download_url,
+        },
+      },
+    },
+  };
+}
+
 async function refreshFromGitHubRelease() {
+  const targetTag = String(releaseData.tag || '').trim();
+  if (!targetTag || /^plugins-/i.test(targetTag)) return;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const res = await fetch(GH_RELEASE_API, {
+    // Query the explicit target tag so pre-releases are never overwritten by an older /releases/latest.
+    const res = await fetch(`${GH_API_BASE}/releases/tags/${encodeURIComponent(targetTag)}`, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: controller.signal,
     });
     if (!res.ok) return;
     const rel = await res.json();
-    if (!Array.isArray(rel?.assets)) return;
-
-    const setupAsset = rel.assets.find((a) => /setup\.exe$/i.test(a.name));
-    const portableAsset = rel.assets.find((a) => /portable\.zip$/i.test(a.name));
-    if (!setupAsset && !portableAsset) return;
-
-    const tag = rel.tag_name || releaseData.tag;
-    const version = tag.replace(/^v/i, '');
-    const same = version === releaseData.version;
-
-    releaseData = {
-      ...releaseData,
-      version,
-      tag,
-      date: (rel.published_at || '').slice(0, 10) || releaseData.date,
-      releasePage: rel.html_url || releaseData.releasePage,
-      assets: {
-        setup: setupAsset
-          ? {
-              name: setupAsset.name,
-              size: setupAsset.size || releaseData.assets.setup.size,
-              sha256: same ? releaseData.assets.setup.sha256 : '',
-              url: setupAsset.browser_download_url,
-            }
-          : releaseData.assets.setup,
-        portable: portableAsset
-          ? {
-              name: portableAsset.name,
-              size: portableAsset.size || releaseData.assets.portable.size,
-              sha256: same ? releaseData.assets.portable.sha256 : '',
-              url: portableAsset.browser_download_url,
-            }
-          : releaseData.assets.portable,
-      },
-    };
-    renderRelease();
+    const updated = applyGitHubRelease(releaseData, rel);
+    if (updated.applied) {
+      releaseData = updated.data;
+      renderRelease();
+    }
   } catch {
   } finally {
     clearTimeout(timer);
@@ -870,14 +1076,16 @@ function initReveals() {
   els.forEach((el) => io.observe(el));
 }
 
-renderRelease();
-initMirrorControls();
-initCopyButtons();
-initConstellationCanvas();
-initHeroTilt();
-initSpotlightCards();
-initScreenTabs();
-initThemeToggle();
-initScrollProgressFallback();
-initReveals();
-loadBundledRelease().then(refreshFromGitHubRelease);
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  renderRelease();
+  initMirrorControls();
+  initCopyButtons();
+  initConstellationCanvas();
+  initHeroTilt();
+  initSpotlightCards();
+  initScreenTabs();
+  initThemeToggle();
+  initScrollProgressFallback();
+  initReveals();
+  loadBundledRelease().then(refreshFromGitHubRelease);
+}

@@ -73,19 +73,20 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <a class="hero-badge" href="#download">
-            <span class="badge-ver" id="hero-version">v1.2.1</span>
+            <span class="badge-ver" id="hero-version">1.3.0-early-access.1</span>
+            <span class="badge-channel" id="hero-channel" data-prerelease="true">抢先体验</span>
             <span>Windows 10 / 11 (x64) · 开源免费</span>
           </a>
 
           <h1 class="hero-title">把每部 Galgame 妥帖安放</h1>
-          <p class="hero-sub">专为 Windows 打造的本地视觉小说收藏、计时、存档与百科管理器</p>
+          <p class="hero-sub">专为 Windows 打造的本地视觉小说收藏、计时、同步、存档与百科管理器</p>
 
           <div class="hero-actions">
-            <a class="btn-primary" id="hero-download-btn" href="#download">
+            <a class="btn-primary" id="hero-download-btn" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-setup.exe" rel="noopener">
               <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <path d="M9 2.75v8.5m0 0-3.25-3.25M9 11.25l3.25-3.25M3.25 14.5h11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <span id="hero-download-label">下载 v1.2.1 安装包</span>
+              <span id="hero-download-label">下载 1.3.0-early-access.1 安装包</span>
             </a>
             <a class="btn-secondary" href="#download">便携版 / 切换线路</a>
           </div>
@@ -99,6 +100,7 @@
             <li>内置思源黑体</li>
             <li>安装版 / 便携版</li>
             <li>AGPL-3.0</li>
+            <li><a class="inline-link" id="hero-stable-link" href="https://github.com/MusaLunar/KisakiGals/releases/latest" target="_blank" rel="noopener">正式稳定版 (1.2.1)</a></li>
           </ul>
         </div>
 
@@ -153,8 +155,8 @@
               <div class="bento-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6"/><path d="m13.2 13.2 3.8 3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               </div>
-              <h3>九源元数据</h3>
-              <p>整合 VNDB、Bangumi、Steam 等九大站点与中文标签</p>
+              <h3>九源元数据与批量整理</h3>
+              <p>整合 VNDB、Bangumi、Steam 等九大站点，支持标题清洗、字段锁与多源策略批量刷新</p>
             </div>
           </article>
 
@@ -163,18 +165,18 @@
               <div class="bento-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.6"/><path d="M10 6.2V10l2.6 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </div>
-              <h3>无感计时与笔记</h3>
-              <p>精准记录每局时长，游戏内一键截屏写下感想</p>
+              <h3>可靠计时与游玩笔记</h3>
+              <p>跨天统计与崩溃检查点恢复、离开自动暂停、切后台静音，以及截屏时间线与路线进度</p>
             </div>
           </article>
 
           <article class="spot-card reveal" style="--delay: 100ms">
             <div class="spot-card-inner">
               <div class="bento-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="2.4" stroke="currentColor" stroke-width="1.6"/><path d="M3 8h14" stroke="currentColor" stroke-width="1.6"/></svg>
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4.5 13.5a3.5 3.5 0 0 1 .4-6.98A4.8 4.8 0 0 1 14.3 7.5a3.1 3.1 0 0 1 .2 6.2H4.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
               </div>
-              <h3>取消游戏置顶</h3>
-              <p>按作品安全解除全屏强制置顶，切屏更自由</p>
+              <h3>WebDAV / S3 加密同步</h3>
+              <p>跨设备端到端加密同步、会话删除墓碑防复活、集中冲突裁决与脱敏诊断导出</p>
             </div>
           </article>
 
@@ -183,28 +185,28 @@
               <div class="bento-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h6.8l3.7 3.7v6.8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 4v4h5V4M7 16v-4h6v4" stroke="currentColor" stroke-width="1.6"/></svg>
               </div>
-              <h3>存档自动快照</h3>
-              <p>智能探测存档位置，退出自动备份、随时还原</p>
+              <h3>存档探测与锁定快照</h3>
+              <p>融合 Ludusavi 离线清单与写入监控，退出自动快照、锁定防裁剪与启动前云存档提醒</p>
             </div>
           </article>
 
           <article class="spot-card reveal" style="--delay: 200ms">
             <div class="spot-card-inner">
               <div class="bento-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M8.5 3.5h3v2.2a1.8 1.8 0 1 0 2.5 2.5h2.5v3h-2.2a1.8 1.8 0 1 0 0 3.6h2.2v1.7h-13v-13h5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="2.4" stroke="currentColor" stroke-width="1.6"/><path d="M3 8h14" stroke="currentColor" stroke-width="1.6"/></svg>
               </div>
-              <h3>插件扩展市场</h3>
-              <p>内置市场一键安装，支持 Locale Emulator 转区</p>
+              <h3>目录监听与存储工具箱</h3>
+              <p>支持多源外部迁移、跨盘校验搬家、通关流式封存、离线卷巡检、取消置顶与窗口手柄辅助</p>
             </div>
           </article>
 
           <article class="spot-card reveal" style="--delay: 250ms">
             <div class="spot-card-inner">
               <div class="bento-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 6.5c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5v7c0 1.4-2.7 2.5-6 2.5s-6-1.1-6-2.5v-7Z" stroke="currentColor" stroke-width="1.6"/><path d="M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="currentColor" stroke-width="1.6"/></svg>
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M8.5 3.5h3v2.2a1.8 1.8 0 1 0 2.5 2.5h2.5v3h-2.2a1.8 1.8 0 1 0 0 3.6h2.2v1.7h-13v-13h5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
               </div>
-              <h3>纯本地 & AI 助手</h3>
-              <p>数据归属本地，按需接入任意 OpenAI 兼容模型</p>
+              <h3>插件生态与本地 AI / MCP</h3>
+              <p>内置市场支持安装 Locale Emulator 转区插件与可选 Magpie 超分接入（独立引擎包暂不提供），支持多维评分海报与只读本机 MCP</p>
             </div>
           </article>
         </div>
@@ -215,7 +217,7 @@
       <div class="container download-shell">
         <div class="section-head reveal">
           <h2 class="section-title" id="download-heading">获取 KisakiGals</h2>
-          <p class="section-sub">内置国内高速镜像，一键测速自动切至最快节点</p>
+          <p class="section-sub">当前提供 <span class="dl-ver-inline" id="download-version-inline">1.3.0-early-access.1</span> 抢先体验版，内置国内高速镜像与正式稳定版通道</p>
         </div>
 
         <div class="mirror-bar reveal" role="region" aria-label="下载线路">
@@ -250,22 +252,22 @@
             <div class="spot-card-inner dl-card-inner">
               <div>
                 <div class="dl-head">
-                  <div>
+                  <div class="dl-head-copy">
                     <h3>安装版</h3>
-                    <p class="dl-file" id="setup-filename">KisakiGals-1.2.1-setup.exe</p>
+                    <p class="dl-file" id="setup-filename">KisakiGals-1.3.0-early-access.1-setup.exe</p>
                   </div>
-                  <span class="dl-size" id="setup-size">31.0 MB</span>
+                  <span class="dl-size" id="setup-size">31.4 MB</span>
                 </div>
                 <p>标准中文向导，覆盖升级保留全部数据</p>
               </div>
 
               <div class="dl-actions">
-                <a class="btn-primary" id="setup-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe" rel="noopener">下载安装版</a>
-                <a class="btn-secondary" id="setup-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-setup.exe" target="_blank" rel="noopener">直连</a>
+                <a class="btn-primary" id="setup-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-setup.exe" rel="noopener">下载安装版</a>
+                <a class="btn-secondary" id="setup-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-setup.exe" target="_blank" rel="noopener">直连</a>
               </div>
 
               <div class="hash-row">
-                <span class="hash-code" id="setup-sha256">SHA-256 加载中</span>
+                <span class="hash-code" id="setup-sha256">14a96c85cbc53afe0ba047ad89e9c2379344e5180563bb527dccd346d31dd910</span>
                 <button class="copy-btn" type="button" data-copy-target="setup-sha256">复制 SHA-256</button>
               </div>
             </div>
@@ -275,22 +277,22 @@
             <div class="spot-card-inner dl-card-inner">
               <div>
                 <div class="dl-head">
-                  <div>
+                  <div class="dl-head-copy">
                     <h3>便携版</h3>
-                    <p class="dl-file" id="portable-filename">KisakiGals-1.2.1-portable.zip</p>
+                    <p class="dl-file" id="portable-filename">KisakiGals-1.3.0-early-access.1-portable.zip</p>
                   </div>
-                  <span class="dl-size" id="portable-size">37.4 MB</span>
+                  <span class="dl-size" id="portable-size">38.0 MB</span>
                 </div>
                 <p>免安装解压即用，数据随目录自由迁移</p>
               </div>
 
               <div class="dl-actions">
-                <a class="btn-primary" id="portable-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip" rel="noopener">下载便携版</a>
-                <a class="btn-secondary" id="portable-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/v1.2.1/KisakiGals-1.2.1-portable.zip" target="_blank" rel="noopener">直连</a>
+                <a class="btn-primary" id="portable-download-link" href="https://gh-proxy.com/https://github.com/MusaLunar/KisakiGals/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-portable.zip" rel="noopener">下载便携版</a>
+                <a class="btn-secondary" id="portable-direct-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/1.3.0-early-access.1/KisakiGals-1.3.0-early-access.1-portable.zip" target="_blank" rel="noopener">直连</a>
               </div>
 
               <div class="hash-row">
-                <span class="hash-code" id="portable-sha256">SHA-256 加载中</span>
+                <span class="hash-code" id="portable-sha256">b33a679b5ee8042b9baf54a58926d12057672695bfebba6418aae6802f9aa1f0</span>
                 <button class="copy-btn" type="button" data-copy-target="portable-sha256">复制 SHA-256</button>
               </div>
             </div>
@@ -298,8 +300,13 @@
         </div>
 
         <div class="download-status-row">
-          <span id="release-sync-note" role="status" aria-live="polite">v1.2.1 · 随包内置运行库与思源黑体</span>
-          <a class="inline-link" id="all-releases-link" href="https://github.com/MusaLunar/KisakiGals/releases" target="_blank" rel="noopener">全部历史版本 →</a>
+          <span id="release-sync-note" role="status" aria-live="polite">1.3.0-early-access.1 · 抢先体验版 · 随包内置运行库与思源黑体</span>
+          <div class="download-links">
+            <a class="inline-link" id="checksums-link" href="https://github.com/MusaLunar/KisakiGals/releases/download/1.3.0-early-access.1/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+            <a class="inline-link" id="stable-release-link" href="https://github.com/MusaLunar/KisakiGals/releases/latest" target="_blank" rel="noopener">正式稳定版 (1.2.1)</a>
+            <a class="inline-link" id="release-notes-link" href="https://github.com/MusaLunar/KisakiGals/releases/tag/1.3.0-early-access.1" target="_blank" rel="noopener">本次更新说明</a>
+            <a class="inline-link" id="all-releases-link" href="https://github.com/MusaLunar/KisakiGals/releases" target="_blank" rel="noopener">全部版本 →</a>
+          </div>
         </div>
       </div>
     </section>

@@ -3,6 +3,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' as crypto;
+
 import '../core/constants.dart';
 import '../core/media_paths.dart';
 import '../core/utils.dart';
@@ -38,6 +40,10 @@ class GameRow {
   final String deviceId;
   final String relPath;
   final String dirName;
+  final String? lockedFieldsText;
+  final String series;
+  final double seriesOrder;
+  final String? subRatingsText;
 
   GameRow(Map<String, dynamic> row)
       : id = row['id'] as int,
@@ -62,6 +68,10 @@ class GameRow {
         deviceId = (row['device_id'] ?? '') as String,
         relPath = (row['rel_path'] ?? '') as String,
         dirName = (row['dir_name'] ?? '') as String,
+        lockedFieldsText = row['locked_fields'] as String?,
+        series = (row['series'] ?? '') as String,
+        seriesOrder = ((row['series_order'] ?? 0) as num).toDouble(),
+        subRatingsText = row['sub_ratings'] as String?,
         aliasesText = row['aliases'] as String?,
         createdAtText = row['created_at'] as String?,
         updatedAtText = row['updated_at'] as String?,
@@ -112,6 +122,12 @@ class Game {
   late String deviceId = _row!.deviceId; // 添加时的设备标识（换机导入时用于判断路径是否需要重定位）
   late String relPath = _row!.relPath; // 相对某个库根目录的路径（换机后可据此还原）
   late String dirName = _row!.dirName; // 游戏目录名（按名搜索定位的兜底依据）
+  late Set<String> lockedFields =
+      _parseStringList(_row!.lockedFieldsText).toSet(); // 禁止批量刷新/刮削覆盖的字段锁
+  late String series = _row!.series; // 所属系列名（如「9-nine-」「白色相簿」）
+  late double seriesOrder = _row!.seriesOrder; // 系列内序号
+  late Map<String, double> subRatings =
+      _parseSubRatings(_row!.subRatingsText); // 仅本机多维分项评分（KG-15）
 
   Game({
     this.id,
@@ -142,9 +158,15 @@ class Game {
     this.deviceId = '',
     this.relPath = '',
     this.dirName = '',
+    Set<String>? lockedFields,
+    this.series = '',
+    this.seriesOrder = 0,
+    Map<String, double>? subRatings,
   })  : _row = null,
         aliases = aliases ?? [],
         screenshots = screenshots ?? [],
+        lockedFields = lockedFields ?? <String>{},
+        subRatings = subRatings ?? <String, double>{},
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
 
@@ -170,6 +192,24 @@ class Game {
       }
     } catch (_) {}
     return const [];
+  }
+
+  static Map<String, double> _parseSubRatings(String? raw) {
+    if (raw == null || raw.isEmpty) return <String, double>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final out = <String, double>{};
+        for (final entry in decoded.entries) {
+          final v = entry.value;
+          if (v is num && v > 0) {
+            out[entry.key.toString()] = v.toDouble().clamp(0.0, 10.0);
+          }
+        }
+        return out;
+      }
+    } catch (_) {}
+    return <String, double>{};
   }
 
   Map<String, dynamic> toRow() => {
@@ -202,7 +242,73 @@ class Game {
         'device_id': deviceId,
         'rel_path': relPath,
         'dir_name': dirName,
+        'locked_fields': jsonEncode(lockedFields.toList()..sort()),
+        'series': series,
+        'series_order': seriesOrder,
+        'sub_ratings': jsonEncode(subRatings),
       };
+}
+
+/// 自定义游戏合集（KG-04）。
+class GameCollection {
+  int? id;
+  String name;
+  String description;
+  int sortOrder;
+  DateTime createdAt;
+  DateTime updatedAt;
+  int gameCount;
+
+  GameCollection({
+    this.id,
+    required this.name,
+    this.description = '',
+    this.sortOrder = 0,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    this.gameCount = 0,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? DateTime.now();
+
+  factory GameCollection.fromRow(Map<String, Object?> r) => GameCollection(
+        id: r['id'] as int?,
+        name: (r['name'] ?? '') as String,
+        description: (r['description'] ?? '') as String,
+        sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
+        createdAt: DateTime.tryParse((r['created_at'] ?? '') as String) ??
+            DateTime.now(),
+        updatedAt: DateTime.tryParse((r['updated_at'] ?? '') as String) ??
+            DateTime.now(),
+        gameCount: (r['game_count'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// 已保存的游戏库复合筛选预设（KG-04）。
+class FilterPreset {
+  int? id;
+  String name;
+  Map<String, dynamic> filterJson;
+  DateTime createdAt;
+  DateTime updatedAt;
+
+  FilterPreset({
+    this.id,
+    required this.name,
+    required this.filterJson,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? DateTime.now();
+
+  factory FilterPreset.fromRow(Map<String, Object?> r) => FilterPreset(
+        id: r['id'] as int?,
+        name: (r['name'] ?? '') as String,
+        filterJson: jsonDecodeMap(r['filter_json'] as String?),
+        createdAt: DateTime.tryParse((r['created_at'] ?? '') as String) ??
+            DateTime.now(),
+        updatedAt: DateTime.tryParse((r['updated_at'] ?? '') as String) ??
+            DateTime.now(),
+      );
 }
 
 /// 游戏在某个平台的数据记录。
@@ -269,6 +375,10 @@ class GameSession {
   DateTime end;
   int seconds;
   bool closed;
+  String sessionUid;
+  String note;
+  bool manual;
+  DateTime? updatedAt;
 
   GameSession({
     this.id,
@@ -277,17 +387,89 @@ class GameSession {
     required this.end,
     required this.seconds,
     this.closed = true,
+    this.sessionUid = '',
+    this.note = '',
+    this.manual = false,
+    this.updatedAt,
   });
 
   String get date => fmtDate(start);
 
+  /// 兼容旧版 WebDAV 会话事件标识的确定性摘要。
+  static String legacyUid(String startTs, String endTs, int seconds) =>
+      crypto.sha256
+          .convert(utf8.encode(jsonEncode([startTs, endTs, seconds])))
+          .toString();
+
+  /// 跨设备稳定会话身份：优先使用持久化的 [sessionUid]，老数据回退至内容摘要。
+  String get effectiveUid => sessionUid.isNotEmpty
+      ? sessionUid
+      : legacyUid(start.toIso8601String(), end.toIso8601String(), seconds);
+
+  /// 按自然日拆分会话时长，确保跨天会话按重叠比例准确分配到每日统计且总和精确等于 [seconds]。
+  static Map<String, int> splitSecondsByDate(
+    DateTime start,
+    DateTime end,
+    int seconds,
+  ) {
+    if (seconds <= 0) return const {};
+    final startDay = DateTime(start.year, start.month, start.day);
+    final endDay = DateTime(end.year, end.month, end.day);
+    if (!end.isAfter(start) || startDay == endDay) {
+      return {fmtDate(start): seconds};
+    }
+    final overlaps = <({String date, int micros})>[];
+    var cursor = startDay;
+    var totalMicros = 0;
+    while (!cursor.isAfter(endDay)) {
+      final nextDay = DateTime(cursor.year, cursor.month, cursor.day + 1);
+      final segStart = start.isAfter(cursor) ? start : cursor;
+      final segEnd = end.isBefore(nextDay) ? end : nextDay;
+      final diff = segEnd.difference(segStart).inMicroseconds;
+      if (diff > 0) {
+        overlaps.add((date: fmtDate(cursor), micros: diff));
+        totalMicros += diff;
+      }
+      cursor = nextDay;
+    }
+    if (overlaps.isEmpty || totalMicros <= 0) {
+      return {fmtDate(start): seconds};
+    }
+    final allocated = <String, int>{};
+    final remainders = <({String date, double rem})>[];
+    var used = 0;
+    for (final item in overlaps) {
+      final exact = seconds * (item.micros / totalMicros);
+      final whole = exact.floor();
+      allocated[item.date] = whole;
+      used += whole;
+      remainders.add((date: item.date, rem: exact - whole));
+    }
+    var leftover = seconds - used;
+    if (leftover > 0) {
+      remainders.sort((a, b) => b.rem.compareTo(a.rem));
+      for (var i = 0; i < leftover && i < remainders.length; i++) {
+        final d = remainders[i].date;
+        allocated[d] = (allocated[d] ?? 0) + 1;
+      }
+    }
+    allocated.removeWhere((_, v) => v <= 0);
+    return allocated;
+  }
+
   static GameSession fromRow(Map<String, dynamic> r) => GameSession(
-        id: r['id'] as int,
+        id: r['id'] as int?,
         gameId: r['game_id'] as int,
         start: DateTime.parse(r['start_ts'] as String),
         end: DateTime.parse(r['end_ts'] as String),
         seconds: (r['seconds'] ?? 0) as int,
         closed: (r['closed'] ?? 1) as int == 1,
+        sessionUid: (r['session_uid'] ?? '') as String,
+        note: (r['note'] ?? '') as String,
+        manual: ((r['manual'] ?? 0) as num).toInt() != 0,
+        updatedAt: (r['updated_at'] as String?)?.isNotEmpty == true
+            ? DateTime.tryParse(r['updated_at'] as String)
+            : null,
       );
 
   Map<String, dynamic> toRow() => {
@@ -299,6 +481,10 @@ class GameSession {
         'date': fmtDate(start),
         'hour': start.hour,
         'closed': closed ? 1 : 0,
+        'session_uid': effectiveUid,
+        'note': note,
+        'manual': manual ? 1 : 0,
+        'updated_at': (updatedAt ?? DateTime.now()).toIso8601String(),
       };
 }
 
@@ -361,12 +547,13 @@ class ActivityItem {
   });
 }
 
-/// 游玩路径节点（游戏截图时刻 + 文字笔记）。
+/// 游玩路径节点（游戏截图时刻 + 文字笔记 + 防剧透标记）。
 class PlayPathNode {
   int? id;
   final int gameId;
   String imagePath;
   String note;
+  bool isSpoiler;
   DateTime createdAt;
   DateTime updatedAt;
 
@@ -375,6 +562,7 @@ class PlayPathNode {
     required this.gameId,
     this.imagePath = '',
     this.note = '',
+    this.isSpoiler = false,
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : createdAt = createdAt ?? DateTime.now(),
@@ -389,6 +577,7 @@ class PlayPathNode {
         'game_id': gameId,
         'image_path': MediaPaths.instance.toStored(imagePath),
         'note': note,
+        'is_spoiler': isSpoiler ? 1 : 0,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
       };
@@ -398,9 +587,194 @@ class PlayPathNode {
         gameId: (r['game_id'] ?? 0) as int,
         imagePath: (r['image_path'] ?? '') as String,
         note: (r['note'] ?? '') as String,
+        isSpoiler: ((r['is_spoiler'] ?? 0) as num).toInt() != 0,
         createdAt: DateTime.tryParse((r['created_at'] ?? '') as String) ??
             DateTime.now(),
         updatedAt: DateTime.tryParse((r['updated_at'] ?? '') as String) ??
             DateTime.now(),
       );
+}
+
+/// 作品路线/章节进度（KG-10）。
+class GameRoute {
+  int? id;
+  final int gameId;
+  String title;
+  String chapter;
+  String status; // todo | playing | cleared
+  int progressPercent;
+  bool isSpoiler;
+  String note;
+  DateTime updatedAt;
+
+  GameRoute({
+    this.id,
+    required this.gameId,
+    required this.title,
+    this.chapter = '',
+    this.status = 'todo',
+    this.progressPercent = 0,
+    this.isSpoiler = false,
+    this.note = '',
+    DateTime? updatedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now();
+
+  String get statusLabel => switch (status) {
+        'playing' => '攻略中',
+        'cleared' => '已通关',
+        _ => '未开始',
+      };
+
+  Map<String, Object?> toRow() => {
+        if (id != null) 'id': id,
+        'game_id': gameId,
+        'title': title,
+        'chapter': chapter,
+        'status': status,
+        'progress_percent': progressPercent.clamp(0, 100),
+        'is_spoiler': isSpoiler ? 1 : 0,
+        'note': note,
+        'updated_at': updatedAt.toIso8601String(),
+      };
+
+  factory GameRoute.fromRow(Map<String, Object?> r) => GameRoute(
+        id: r['id'] as int?,
+        gameId: (r['game_id'] ?? 0) as int,
+        title: (r['title'] ?? '') as String,
+        chapter: (r['chapter'] ?? '') as String,
+        status: (r['status'] ?? 'todo') as String,
+        progressPercent: (r['progress_percent'] as num?)?.toInt() ?? 0,
+        isSpoiler: ((r['is_spoiler'] ?? 0) as num).toInt() != 0,
+        note: (r['note'] ?? '') as String,
+        updatedAt: DateTime.tryParse((r['updated_at'] ?? '') as String) ??
+            DateTime.now(),
+      );
+}
+
+/// 路线/章节进度更新历史条目（KG-10）。
+class ProgressHistoryEntry {
+  final int? id;
+  final int gameId;
+  final int? routeId;
+  final String routeTitle;
+  final String chapter;
+  final int progressPercent;
+  final String note;
+  final bool isSpoiler;
+  final DateTime createdAt;
+
+  const ProgressHistoryEntry({
+    this.id,
+    required this.gameId,
+    this.routeId,
+    required this.routeTitle,
+    this.chapter = '',
+    this.progressPercent = 0,
+    this.note = '',
+    this.isSpoiler = false,
+    required this.createdAt,
+  });
+
+  factory ProgressHistoryEntry.fromRow(Map<String, Object?> r) =>
+      ProgressHistoryEntry(
+        id: r['id'] as int?,
+        gameId: (r['game_id'] ?? 0) as int,
+        routeId: r['route_id'] as int?,
+        routeTitle: (r['route_title'] ?? '') as String,
+        chapter: (r['chapter'] ?? '') as String,
+        progressPercent: (r['progress_percent'] as num?)?.toInt() ?? 0,
+        note: (r['note'] ?? '') as String,
+        isSpoiler: ((r['is_spoiler'] ?? 0) as num).toInt() != 0,
+        createdAt: DateTime.tryParse((r['created_at'] ?? '') as String) ??
+            DateTime.now(),
+      );
+}
+
+/// 本地收藏角色条目（KG-16）。
+///
+/// 通过 `charUid`（优先 `source:sourceId`）在系列作品间去重，`imagePath` 存相对数据目录路径。
+class FavoriteCharacter {
+  int? id;
+  final String charUid;
+  int? gameId;
+  String gameName;
+  String developer;
+  String name;
+  String originalName;
+  String role;
+  List<String> voiceActors;
+  String imagePath;
+  String source;
+  String sourceId;
+  String note;
+  DateTime createdAt;
+
+  FavoriteCharacter({
+    this.id,
+    required this.charUid,
+    this.gameId,
+    this.gameName = '',
+    this.developer = '',
+    required this.name,
+    this.originalName = '',
+    this.role = 'main',
+    List<String>? voiceActors,
+    this.imagePath = '',
+    this.source = '',
+    this.sourceId = '',
+    this.note = '',
+    DateTime? createdAt,
+  })  : voiceActors = voiceActors ?? <String>[],
+        createdAt = createdAt ?? DateTime.now();
+
+  String get voiceActorLine =>
+      voiceActors.isEmpty ? 'CV 未知' : voiceActors.join(' / ');
+
+  Map<String, Object?> toRow() => {
+        if (id != null) 'id': id,
+        'char_uid': charUid,
+        'game_id': gameId,
+        'game_name': gameName,
+        'developer': developer,
+        'name': name,
+        'original_name': originalName,
+        'role': role,
+        'voice_actors': jsonEncode(voiceActors),
+        'image_path': MediaPaths.instance.toStored(imagePath),
+        'source': source,
+        'source_id': sourceId,
+        'note': note,
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory FavoriteCharacter.fromRow(Map<String, Object?> r) {
+    final rawVa = (r['voice_actors'] ?? '[]') as String;
+    final vas = <String>[];
+    try {
+      final decoded = jsonDecode(rawVa);
+      if (decoded is List) {
+        for (final v in decoded) {
+          final s = v.toString().trim();
+          if (s.isNotEmpty) vas.add(s);
+        }
+      }
+    } catch (_) {}
+    return FavoriteCharacter(
+      id: r['id'] as int?,
+      charUid: (r['char_uid'] ?? '') as String,
+      gameId: r['game_id'] as int?,
+      gameName: (r['game_name'] ?? '') as String,
+      developer: (r['developer'] ?? '') as String,
+      name: (r['name'] ?? '') as String,
+      originalName: (r['original_name'] ?? '') as String,
+      role: (r['role'] ?? 'main') as String,
+      voiceActors: vas,
+      imagePath: (r['image_path'] ?? '') as String,
+      source: (r['source'] ?? '') as String,
+      sourceId: (r['source_id'] ?? '') as String,
+      note: (r['note'] ?? '') as String,
+      createdAt: DateTime.tryParse((r['created_at'] ?? '') as String) ??
+          DateTime.now(),
+    );
+  }
 }

@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/open.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -254,12 +255,348 @@ void main() {
   });
 
   group('GitHub 更新检测与 KunGal OAuth PKCE', () {
-    test('AppInfo.version 为 1.2.1 且版本号比较正确', () {
-      expect(AppInfo.version, '1.2.1');
-      expect(GithubUpdateChecker.compareVersions('v1.2.1', '1.2.1'), 0);
-      expect(GithubUpdateChecker.compareVersions('1.3.0', '1.2.1'), 1);
-      expect(GithubUpdateChecker.compareVersions('1.2.0', '1.2.1'), -1);
-      expect(GithubUpdateChecker.compareVersions('1.2.1', '1.2.1-beta.1'), 1);
+    test('AppInfo.version 为 1.3.0-early-access.1 且语义化版本比较覆盖全规则', () {
+      expect(AppInfo.version, '1.3.0-early-access.1');
+      // v 前缀与 +build 不影响比较
+      expect(
+        GithubUpdateChecker.compareVersions(
+          'v1.3.0-early-access.1+6',
+          '1.3.0-early-access.1',
+        ),
+        0,
+      );
+      expect(
+        GithubUpdateChecker.compareVersions(
+          '1.3.0-early-access.1+6',
+          '1.3.0-early-access.1+99',
+        ),
+        0,
+      );
+      // 带连字符标识符与纯数字按数值比较 (.10 > .2)
+      expect(
+        GithubUpdateChecker.compareVersions(
+          '1.3.0-early-access.10',
+          '1.3.0-early-access.2',
+        ),
+        greaterThan(0),
+      );
+      expect(
+        GithubUpdateChecker.compareVersions(
+          '1.3.0-early-access.2',
+          '1.3.0-early-access.10',
+        ),
+        lessThan(0),
+      );
+      // 同三段数字正式版高于预发布版
+      expect(
+        GithubUpdateChecker.compareVersions('1.3.0', '1.3.0-early-access.1'),
+        greaterThan(0),
+      );
+      expect(
+        GithubUpdateChecker.compareVersions('1.3.0-early-access.1', '1.3.0'),
+        lessThan(0),
+      );
+      // 旧稳定版低于当前抢先体验版
+      expect(
+        GithubUpdateChecker.compareVersions('1.2.1', '1.3.0-early-access.1'),
+        lessThan(0),
+      );
+      expect(
+        GithubUpdateChecker.compareVersions('1.3.0-early-access.1', '1.2.1'),
+        greaterThan(0),
+      );
+      // 合法应用版本 Tag 识别与非应用/插件 Tag 过滤
+      expect(
+        GithubUpdateChecker.isValidAppVersionTag('1.3.0-early-access.1'),
+        isTrue,
+      );
+      expect(GithubUpdateChecker.isValidAppVersionTag('v1.2.1'), isTrue);
+      expect(GithubUpdateChecker.isValidAppVersionTag('plugins-v1'), isFalse);
+      expect(
+        GithubUpdateChecker.isValidAppVersionTag('magpie-upscaler-1.0.0'),
+        isFalse,
+      );
+      expect(
+        GithubUpdateChecker.isPreRelease('1.3.0-early-access.1'),
+        isTrue,
+      );
+      expect(GithubUpdateChecker.isPreRelease('1.3.0+6'), isFalse);
+    });
+
+    Dio mockDio(
+      Map<String, ({int status, dynamic data})> routes, {
+      bool failAll = false,
+      List<String>? seenUrls,
+    }) {
+      final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            seenUrls?.add(options.uri.toString());
+            if (failAll) {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.connectionError,
+                  message: 'proxy failed',
+                ),
+              );
+              return;
+            }
+            final hit = routes[options.uri.toString()];
+            if (hit == null) {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 404,
+                  data: const {'message': 'Not Found'},
+                ),
+              );
+              return;
+            }
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: hit.status,
+                data: hit.data,
+              ),
+            );
+          },
+        ),
+      );
+      return dio;
+    }
+
+    test('抢先体验版忽略旧稳定版、插件 Tag 与草稿，不误报更新', () async {
+      final urls = <String>[];
+      final checker = GithubUpdateChecker(
+        dioBuilder: ({required useProxy}) => mockDio(
+          {
+            'https://api.github.com/repos/MusaLunar/KisakiGals/releases?per_page=30':
+                (
+              status: 200,
+              data: [
+                {
+                  'tag_name': '1.3.0-early-access.9',
+                  'name': 'Draft EA 9',
+                  'draft': true,
+                  'prerelease': true,
+                },
+                {
+                  'tag_name': 'plugins-v1',
+                  'name': 'Official Plugins v1',
+                  'draft': false,
+                  'prerelease': false,
+                },
+                {
+                  'tag_name': '1.3.0-early-access.1',
+                  'name': '1.3.0-early-access.1',
+                  'draft': false,
+                  'prerelease': true,
+                  'html_url':
+                      'https://github.com/MusaLunar/KisakiGals/releases/tag/1.3.0-early-access.1',
+                },
+                {
+                  'tag_name': '1.2.1',
+                  'name': '1.2.1',
+                  'draft': false,
+                  'prerelease': false,
+                },
+              ],
+            ),
+          },
+          seenUrls: urls,
+        ),
+      );
+
+      final res = await checker.check(currentVersion: '1.3.0-early-access.1');
+      expect(res.ok, isTrue);
+      expect(res.hasUpdate, isFalse);
+      expect(res.latestVersion, '1.3.0-early-access.1');
+      // 预发布客户端直接查 /releases 列表而不是只返回稳定版的 /releases/latest
+      expect(urls.single, contains('/releases?per_page=30'));
+    });
+
+    test('抢先体验版可发现更高预发布（.10 > .2）与更新的正式版（1.3.0）', () async {
+      final checkerPre = GithubUpdateChecker(
+        dioBuilder: ({required useProxy}) => mockDio({
+          'https://api.github.com/repos/MusaLunar/KisakiGals/releases?per_page=30':
+              (
+            status: 200,
+            data: [
+              {
+                'tag_name': '1.3.0-early-access.2',
+                'draft': false,
+                'prerelease': true,
+              },
+              {
+                'tag_name': '1.3.0-early-access.10',
+                'draft': false,
+                'prerelease': true,
+                'assets': [
+                  {
+                    'name': 'KisakiGals-1.3.0-early-access.10-setup.exe',
+                    'browser_download_url':
+                        'https://example.invalid/setup-10.exe',
+                  },
+                ],
+              },
+              {
+                'tag_name': '1.2.1',
+                'draft': false,
+                'prerelease': false,
+              },
+            ],
+          ),
+        }),
+      );
+
+      final resPre =
+          await checkerPre.check(currentVersion: '1.3.0-early-access.2');
+      expect(resPre.ok, isTrue);
+      expect(resPre.hasUpdate, isTrue);
+      expect(resPre.latestVersion, '1.3.0-early-access.10');
+      expect(resPre.downloadUrl, 'https://example.invalid/setup-10.exe');
+
+      final checkerStable = GithubUpdateChecker(
+        dioBuilder: ({required useProxy}) => mockDio({
+          'https://api.github.com/repos/MusaLunar/KisakiGals/releases?per_page=30':
+              (
+            status: 200,
+            data: [
+              {
+                'tag_name': '1.3.0-early-access.10',
+                'draft': false,
+                'prerelease': true,
+              },
+              {
+                'tag_name': '1.3.0',
+                'draft': false,
+                'prerelease': false,
+              },
+            ],
+          ),
+        }),
+      );
+
+      final resStable =
+          await checkerStable.check(currentVersion: '1.3.0-early-access.10');
+      expect(resStable.ok, isTrue);
+      expect(resStable.hasUpdate, isTrue);
+      expect(resStable.latestVersion, '1.3.0');
+    });
+
+    test('稳定版客户端维持稳定通道，不推送预发布版且忽略插件 Tag', () async {
+      final checker = GithubUpdateChecker(
+        dioBuilder: ({required useProxy}) => mockDio({
+          'https://api.github.com/repos/MusaLunar/KisakiGals/releases/latest': (
+            status: 200,
+            data: {
+              'tag_name': '1.2.1',
+              'draft': false,
+              'prerelease': false,
+            },
+          ),
+          'https://api.github.com/repos/MusaLunar/KisakiGals/releases?per_page=30':
+              (
+            status: 200,
+            data: [
+              {
+                'tag_name': '1.3.0-early-access.1',
+                'draft': false,
+                'prerelease': true,
+              },
+              {
+                'tag_name': 'plugins-v1',
+                'draft': false,
+                'prerelease': false,
+              },
+              {
+                'tag_name': '1.2.1',
+                'draft': false,
+                'prerelease': false,
+              },
+            ],
+          ),
+        }),
+      );
+
+      final res = await checker.check(currentVersion: '1.2.1');
+      expect(res.ok, isTrue);
+      expect(res.hasUpdate, isFalse);
+      expect(res.latestVersion, '1.2.1');
+
+      // 即使 /releases/latest 返回 404，稳定版回退列表也绝不推送 pre-release
+      final checkerFallback = GithubUpdateChecker(
+        dioBuilder: ({required useProxy}) => mockDio({
+          'https://api.github.com/repos/MusaLunar/KisakiGals/releases?per_page=30':
+              (
+            status: 200,
+            data: [
+              {
+                'tag_name': '1.3.0-early-access.1',
+                'draft': false,
+                'prerelease': false, // 即使远端漏标 prerelease 也会被连字符识别为预发布
+              },
+              {
+                'tag_name': 'plugins-v1',
+                'draft': false,
+                'prerelease': false,
+              },
+              {
+                'tag_name': '1.2.1',
+                'draft': false,
+                'prerelease': false,
+              },
+            ],
+          ),
+        }),
+      );
+
+      final resFallback = await checkerFallback.check(currentVersion: '1.2.1');
+      expect(resFallback.ok, isTrue);
+      expect(resFallback.hasUpdate, isFalse);
+      expect(resFallback.latestVersion, '1.2.1');
+    });
+
+    test('代理失败时自动回退直连检查更新，且 tags 回退过滤非应用 Tag', () async {
+      final proxyFlags = <bool>[];
+      final checker = GithubUpdateChecker(
+        proxy: 'http://127.0.0.1:7890',
+        dioBuilder: ({required useProxy}) {
+          proxyFlags.add(useProxy);
+          if (useProxy) {
+            return mockDio(const {}, failAll: true);
+          }
+          return mockDio({
+            'https://api.github.com/repos/MusaLunar/KisakiGals/releases?per_page=30':
+                (
+              status: 200,
+              data: const [
+                {
+                  'tag_name': 'plugins-v1',
+                  'draft': false,
+                  'prerelease': false,
+                },
+              ],
+            ),
+            'https://api.github.com/repos/MusaLunar/KisakiGals/tags?per_page=30':
+                (
+              status: 200,
+              data: const [
+                {'name': 'plugins-v1'},
+                {'name': '1.3.0-early-access.3'},
+              ],
+            ),
+          });
+        },
+      );
+
+      final res = await checker.check(currentVersion: '1.3.0-early-access.1');
+      expect(proxyFlags, [true, false]);
+      expect(res.ok, isTrue);
+      expect(res.hasUpdate, isTrue);
+      expect(res.latestVersion, '1.3.0-early-access.3');
     });
 
     test('KunOAuthService PKCE S256 生成符合 RFC 7636', () {

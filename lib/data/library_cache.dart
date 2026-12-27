@@ -54,14 +54,41 @@ class _LibraryCache {
     String? source,
     bool? favorite,
     required GameSort sort,
+    Set<PlayStatus>? excludeStatuses,
+    Set<String>? includeTags,
+    Set<String>? excludeTags,
+    bool matchAllTags = true,
+    int? collectionId,
+    String? series,
+    int? releaseYearMin,
+    int? releaseYearMax,
+    double? ratingMin,
+    double? ratingMax,
+    bool hasReviewOnly = false,
+    bool? hasExePath,
+    GameSort? secondarySort,
+    VocabularyService? vocabulary,
   }) async {
     final text = query?.trim() ?? '';
     final hasDeveloper = developer != null && developer.isNotEmpty;
     final hasTag = tag != null && tag.isNotEmpty;
     final hasSource = source != null && source.isNotEmpty;
+    final hasAdvanced = (excludeStatuses != null && excludeStatuses.isNotEmpty) ||
+        (includeTags != null && includeTags.isNotEmpty) ||
+        (excludeTags != null && excludeTags.isNotEmpty) ||
+        collectionId != null ||
+        (series != null && series.isNotEmpty) ||
+        releaseYearMin != null ||
+        releaseYearMax != null ||
+        ratingMin != null ||
+        ratingMax != null ||
+        hasReviewOnly ||
+        hasExePath != null ||
+        secondarySort != null ||
+        (vocabulary != null && vocabulary.enabled && (hasDeveloper || hasTag));
 
     // 有关系表约束的精确筛选保留 SQL 计划，避免小结果也必须预读全库。
-    if (text.isEmpty && (hasTag || hasSource || hasDeveloper)) {
+    if (!hasAdvanced && text.isEmpty && (hasTag || hasSource || hasDeveloper)) {
       final where = [
         if (status != null) 'play_status = ?',
         if (hasDeveloper) 'developer = ?',
@@ -100,12 +127,41 @@ class _LibraryCache {
       return {for (final row in rows) row['game_id'] as int};
     }
 
-    final tagged = hasTag
+    // 标签映射（仅在需要高级多标签/反选或词表归并时读取）
+    final needTagMap = (includeTags != null && includeTags.isNotEmpty) ||
+        (excludeTags != null && excludeTags.isNotEmpty) ||
+        (hasTag && vocabulary != null && vocabulary.enabled);
+    Map<int, Set<String>>? gameTagsMap;
+    if (needTagMap) {
+      final allTagRows = await db.query('game_tags', columns: ['game_id', 'tag']);
+      gameTagsMap = <int, Set<String>>{};
+      for (final r in allTagRows) {
+        final gid = r['game_id'] as int;
+        final rawTag = (r['tag'] ?? '').toString();
+        final normTag = (vocabulary != null && vocabulary.enabled)
+            ? vocabulary.canonicalTag(rawTag)
+            : rawTag;
+        (gameTagsMap[gid] ??= <String>{}).add(normTag);
+      }
+    }
+
+    final tagged = (!needTagMap && hasTag)
         ? await matchingIds('SELECT game_id FROM game_tags WHERE tag = ?', tag)
         : null;
     final sourced = hasSource
         ? await matchingIds(
             'SELECT game_id FROM game_sources WHERE source = ?', source)
+        : null;
+    final inCollection = collectionId != null
+        ? {
+            for (final r in await db.query(
+              'game_collections',
+              columns: ['game_id'],
+              where: 'collection_id = ?',
+              whereArgs: [collectionId],
+            ))
+              r['game_id'] as int
+          }
         : null;
     final keyword = text.isEmpty ? null : MatchText(text);
     final index = keyword == null ? null : await search(games);
@@ -116,23 +172,117 @@ class _LibraryCache {
             'SELECT DISTINCT game_id FROM game_tags WHERE tag LIKE ?',
             '%$text%');
 
+    final effectiveIncludeTags = <String>{
+      if (hasTag)
+        (vocabulary != null && vocabulary.enabled
+            ? vocabulary.canonicalTag(tag)
+            : tag),
+      if (includeTags != null)
+        for (final t in includeTags)
+          if (t.trim().isNotEmpty)
+            (vocabulary != null && vocabulary.enabled
+                ? vocabulary.canonicalTag(t.trim())
+                : t.trim()),
+    };
+    final effectiveExcludeTags = <String>{
+      if (excludeTags != null)
+        for (final t in excludeTags)
+          if (t.trim().isNotEmpty)
+            (vocabulary != null && vocabulary.enabled
+                ? vocabulary.canonicalTag(t.trim())
+                : t.trim()),
+    };
+    final excludedStatusVals = {
+      if (excludeStatuses != null)
+        for (final s in excludeStatuses) s.value,
+    };
+
+    int? parseYear(String releaseDate) {
+      if (releaseDate.length < 4) return null;
+      return int.tryParse(releaseDate.substring(0, 4));
+    }
+
     final result = <Game>[];
     for (final id in ids) {
       final row = games[id];
       if (row == null) continue;
       if (status != null && row.playStatus != status.value) continue;
+      if (excludedStatusVals.contains(row.playStatus)) continue;
       if (favorite != null && row.isFavorite != (favorite ? 1 : 0)) {
         continue;
       }
-      if (hasDeveloper && row.developer != developer) continue;
+      if (hasDeveloper) {
+        final devMatches = (vocabulary != null && vocabulary.enabled)
+            ? vocabulary.sameDeveloper(row.developer, developer)
+            : row.developer == developer;
+        if (!devMatches) continue;
+      }
+      if (series != null && series.isNotEmpty && row.series != series) {
+        continue;
+      }
+      if (inCollection != null && !inCollection.contains(id)) continue;
       if (tagged != null && !tagged.contains(id)) continue;
+      if (gameTagsMap != null) {
+        final gTags = gameTagsMap[id] ?? const <String>{};
+        if (effectiveIncludeTags.isNotEmpty) {
+          final ok = matchAllTags
+              ? effectiveIncludeTags.every(gTags.contains)
+              : effectiveIncludeTags.any(gTags.contains);
+          if (!ok) continue;
+        }
+        if (effectiveExcludeTags.isNotEmpty &&
+            effectiveExcludeTags.any(gTags.contains)) {
+          continue;
+        }
+      }
       if (sourced != null && !sourced.contains(id)) continue;
+      if (releaseYearMin != null || releaseYearMax != null) {
+        final yr = parseYear(row.releaseDate);
+        if (yr == null) continue;
+        if (releaseYearMin != null && yr < releaseYearMin) continue;
+        if (releaseYearMax != null && yr > releaseYearMax) continue;
+      }
+      if (ratingMin != null && row.userRating < ratingMin) continue;
+      if (ratingMax != null && row.userRating > ratingMax) continue;
+      if (hasReviewOnly && row.userReview.trim().isEmpty) continue;
+      if (hasExePath != null) {
+        final hasExe = row.exePath.trim().isNotEmpty;
+        if (hasExe != hasExePath) continue;
+      }
       if (keyword != null &&
           !hits!.contains(id) &&
           !index!.matches(id, keyword)) {
         continue;
       }
       result.add(Game.fromStored(row));
+    }
+
+    if (secondarySort != null && secondarySort != sort && result.length > 1) {
+      Map<int, double>? platformRatings;
+      if (sort == GameSort.platformRatingDesc ||
+          secondarySort == GameSort.platformRatingDesc) {
+        final prRows = await db.rawQuery(
+            'SELECT game_id, MAX(rating) AS r FROM game_sources GROUP BY game_id');
+        platformRatings = {
+          for (final r in prRows)
+            r['game_id'] as int: ((r['r'] ?? 0) as num).toDouble()
+        };
+      }
+      int cmp(Game a, Game b, GameSort s) => switch (s) {
+            GameSort.addedDesc => b.createdAt.compareTo(a.createdAt),
+            GameSort.lastPlayedDesc => (b.lastPlayedAt?.toIso8601String() ?? '')
+                .compareTo(a.lastPlayedAt?.toIso8601String() ?? ''),
+            GameSort.userRatingDesc => b.userRating.compareTo(a.userRating),
+            GameSort.playtimeDesc => b.totalSeconds.compareTo(a.totalSeconds),
+            GameSort.nameAsc =>
+              a.nameCn.toLowerCase().compareTo(b.nameCn.toLowerCase()),
+            GameSort.platformRatingDesc => (platformRatings?[b.id] ?? 0)
+                .compareTo(platformRatings?[a.id] ?? 0),
+          };
+      result.sort((a, b) {
+        final primary = cmp(a, b, sort);
+        return primary != 0 ? primary : cmp(a, b, secondarySort);
+      });
     }
     return result;
   }

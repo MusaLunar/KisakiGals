@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/constants.dart';
+import '../core/title_cleaner.dart';
 
 class SettingsStore {
   final Database db;
@@ -14,6 +15,11 @@ class SettingsStore {
   SettingsStore(this.db);
 
   Future<void>? _loading;
+
+  void invalidateCache() {
+    _cache.clear();
+    _loading = null;
+  }
 
   // 空设置表也是有效结果。并发首读共用一次查询，失败后允许重试。
   Future<void> _load() => _loading ??= _readSettings();
@@ -33,6 +39,12 @@ class SettingsStore {
   Future<String> getString(String key, String def) async {
     await _load();
     return _cache[key] ?? def;
+  }
+
+  /// 返回全部设置键值对副本（诊断脱敏与首次引导判定用）。
+  Future<Map<String, String>> all() async {
+    await _load();
+    return Map<String, String>.from(_cache);
   }
 
   Future<void> setString(String key, String value) async {
@@ -145,6 +157,24 @@ class SettingsStore {
 
   /// 自定义插件聚合索引 URL（留空使用官方聚合仓库 index.json）
   static const kPluginRegistryUrl = 'plugin.registry_url';
+
+  /// 多源按字段优先级策略 JSON（KG-06）
+  static const kFieldSourcePolicy = 'scraping.field_source_policy';
+
+  Future<FieldSourcePolicy> fieldSourcePolicy() async {
+    final raw = await getString(kFieldSourcePolicy, '');
+    if (raw.trim().isEmpty) return FieldSourcePolicy.defaultPolicy;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return FieldSourcePolicy.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {}
+    return FieldSourcePolicy.defaultPolicy;
+  }
+
+  Future<void> setFieldSourcePolicy(FieldSourcePolicy policy) =>
+      setString(kFieldSourcePolicy, jsonEncode(policy.toJson()));
 
   Future<AccentPreset> accentPreset() async => AccentPreset.fromId(
       await getString(kAccentPreset, AccentPreset.system.id));

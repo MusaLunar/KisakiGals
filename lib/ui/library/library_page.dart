@@ -2,9 +2,11 @@
 library;
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fluent_ui/fluent_ui.dart' hide FluentIcons;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -14,6 +16,7 @@ import '../../data/models.dart';
 import '../../data/settings_store.dart';
 import '../../providers.dart';
 import '../../services/game_launcher.dart';
+import '../add/folder_import_dialog.dart';
 import '../fluent/fluent_icons.dart';
 import '../fluent/fluent_motion.dart';
 import '../fluent/fluent_notices.dart';
@@ -23,6 +26,7 @@ import 'filter_rail.dart';
 import 'game_actions.dart';
 import 'game_card.dart';
 import 'game_list_tile.dart';
+import 'library_tools_dialogs.dart';
 
 class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
@@ -90,15 +94,38 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       });
 
   void _clearAllFilters() {
-    final f = ref.read(libraryFilterProvider);
-    f
-      ..status = null
-      ..tag = null
-      ..developer = null
-      ..source = null
-      ..favoriteOnly = false
-      ..query = '';
-    applyLibraryFilter(ref);
+    ref.read(libraryFilterProvider.notifier).state = LibraryFilter()
+      ..sort = ref.read(libraryFilterProvider).sort;
+  }
+
+  void _pickRandomGame(List<Game> visible) {
+    if (visible.isEmpty) {
+      showNotice('当前筛选结果为空，无法随机挑选', error: true);
+      return;
+    }
+    final picked = visible[Random().nextInt(visible.length)];
+    showNotice('已为你随机挑选：「${picked.displayName}」');
+    if (picked.id != null) {
+      openGameDetail(context, picked.id!, initial: picked);
+    }
+  }
+
+  bool _isEditingText() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _selectAllVisible() {
+    final list = ref.read(gamesProvider).valueOrNull ?? const <Game>[];
+    if (list.isEmpty) return;
+    setState(() {
+      _batchMode = true;
+      _selected
+        ..clear()
+        ..addAll([for (final g in list) if (g.id != null) g.id!]);
+    });
   }
 
   void _openAddGame({String initialQuery = '', String? initialDropPath}) {
@@ -115,7 +142,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     if (paths.isEmpty) return;
 
     if (paths.length > 1) {
-      showNotice('只导入第一项，已忽略其余 ${paths.length - 1} 项');
+      showFolderImport(context, paths);
+      return;
     }
 
     String query = '';
@@ -154,6 +182,15 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     if (f.developer != null && f.developer!.isNotEmpty) n++;
     if (f.source != null && f.source!.isNotEmpty) n++;
     if (f.tag != null && f.tag!.isNotEmpty) n++;
+    if (f.collectionId != null) n++;
+    if (f.series != null && f.series!.isNotEmpty) n++;
+    n += f.excludeStatuses.length;
+    n += f.includeTags.length;
+    n += f.excludeTags.length;
+    if (f.releaseYearMin != null || f.releaseYearMax != null) n++;
+    if (f.ratingMin != null || f.ratingMax != null) n++;
+    if (f.hasReviewOnly) n++;
+    if (f.hasExePath != null) n++;
     return n;
   }
 
@@ -189,13 +226,25 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
     return ensureFluentTheme(
       context,
-      Builder(
-        builder: (ctx) => _buildScaffold(
-          ctx,
-          games,
-          allGames?.length,
-          layout,
-          filter,
+      CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyA, control: true): () {
+            if (!_isEditingText()) _selectAllVisible();
+          },
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_batchMode && !_isEditingText()) _exitBatchMode();
+          },
+        },
+        child: Focus(
+          child: Builder(
+            builder: (ctx) => _buildScaffold(
+              ctx,
+              games,
+              allGames?.length,
+              layout,
+              filter,
+            ),
+          ),
         ),
       ),
     );
@@ -311,6 +360,42 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                                       _batchMode ? '退出批量' : '批量管理',
                                     ),
                                     onPressed: _toggleBatchMode,
+                                  ),
+                                ],
+                                secondaryItems: [
+                                  CommandBarButton(
+                                    icon: const Icon(
+                                      FluentIcons.sparkle_16_regular,
+                                    ),
+                                    label: const Text('随机挑选一部'),
+                                    onPressed: () => _pickRandomGame(
+                                      games.valueOrNull ?? const <Game>[],
+                                    ),
+                                  ),
+                                  CommandBarButton(
+                                    icon: const Icon(
+                                      FluentIcons.folder_open_16_regular,
+                                    ),
+                                    label: const Text('路径巡检与离线盘'),
+                                    onPressed: () =>
+                                        showPathHealthDialog(context, ref),
+                                  ),
+                                  CommandBarButton(
+                                    icon: const Icon(
+                                      FluentIcons.search_16_regular,
+                                    ),
+                                    label: const Text('未匹配作品校对'),
+                                    onPressed: () =>
+                                        showUnmatchedReviewDialog(context, ref),
+                                  ),
+                                  CommandBarButton(
+                                    icon: const Icon(
+                                      FluentIcons.tag_16_regular,
+                                    ),
+                                    label: const Text('标签与厂商别名归并'),
+                                    onPressed: () =>
+                                        showVocabularyManagerDialog(
+                                            context, ref),
                                   ),
                                 ],
                               ),
@@ -906,6 +991,34 @@ class _BatchActionBar extends ConsumerWidget {
                       : null,
                   child: const Text('取消收藏'),
                 ),
+                Button(
+                  onPressed: hasAny
+                      ? () =>
+                          showBatchTagDialog(context, ref, selected.toList())
+                      : null,
+                  child: const Text('批量打标'),
+                ),
+                Button(
+                  onPressed: hasAny
+                      ? () => showBatchCollectionDialog(
+                          context, ref, selected.toList())
+                      : null,
+                  child: const Text('加入合集'),
+                ),
+                Button(
+                  onPressed: hasAny
+                      ? () {
+                          final visible =
+                              ref.read(gamesProvider).valueOrNull ??
+                                  const <Game>[];
+                          final picked = visible
+                              .where((g) => g.id != null && selected.contains(g.id))
+                              .toList();
+                          showBatchRefreshDialog(context, ref, picked);
+                        }
+                      : null,
+                  child: const Text('批量刷新资料'),
+                ),
               ],
             ),
           ),
@@ -915,13 +1028,11 @@ class _BatchActionBar extends ConsumerWidget {
                 ? null
                 : () async {
                     final ids = selected.toList();
-                    final ok = await confirmBatchDeleteGames(context, ids.length);
-                    if (!ok) return;
                     onBusyChanged(true);
                     try {
-                      final repo = tryAppServices()?.repo;
-                      if (repo != null) {
-                        await repo.deleteGames(ids);
+                      if (!await removeWithScope(
+                          context, ids, '选中的 ${ids.length} 部游戏')) {
+                        return;
                       }
                       if (!context.mounted) return;
                       bumpLibrary(ref);

@@ -16,6 +16,7 @@ import 'core/utils.dart';
 import 'data/models.dart';
 import 'data/settings_store.dart';
 import 'providers.dart';
+import 'services/deep_link_service.dart';
 import 'services/game_launch_service.dart';
 import 'ui/fluent/fluent_motion.dart';
 import 'ui/fluent/fluent_notices.dart';
@@ -26,6 +27,7 @@ import 'ui/shell/tabs.dart' show Tabs;
 
 const MethodChannel _trayPopupChannel = MethodChannel('kisaki/tray_menu');
 const MethodChannel _windowEnvChannel = MethodChannel('kisaki/window_env');
+const MethodChannel _deepLinkChannel = MethodChannel('kisaki/deep_link');
 
 Future<WindowBackdropCaps> _probeWindowBackdropCaps() async {
   if (!Platform.isWindows) return const WindowBackdropCaps.unsupported();
@@ -38,7 +40,7 @@ Future<WindowBackdropCaps> _probeWindowBackdropCaps() async {
   }
 }
 
-Future<void> main() async {
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // 调优图片缓存上限（配合 CoverImage 按显示像素比降采样解码，减少低配设备内存占用）
@@ -84,7 +86,7 @@ Future<void> main() async {
       overrides: [
         windowBackdropCapsProvider.overrideWith((ref) => caps),
       ],
-      child: const KisakiApp(),
+      child: KisakiApp(initialArgs: args),
     ),
   );
 }
@@ -250,8 +252,13 @@ Future<void> minimizeToTray() async {
 /// 应用根：Fluent 2 主题 / 系统强调色 / DWM Backdrop + 外壳 + 托盘/关闭行为。
 class KisakiApp extends ConsumerStatefulWidget {
   final bool enableDesktopHooks;
+  final List<String> initialArgs;
 
-  const KisakiApp({super.key, this.enableDesktopHooks = true});
+  const KisakiApp({
+    super.key,
+    this.enableDesktopHooks = true,
+    this.initialArgs = const [],
+  });
 
   @override
   ConsumerState<KisakiApp> createState() => _KisakiAppState();
@@ -276,6 +283,17 @@ class _KisakiAppState extends ConsumerState<KisakiApp>
           if (action.isNotEmpty) {
             await _handleTrayAction(action);
           }
+        }
+      });
+      _deepLinkChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onArgs') {
+          final payload = (call.arguments ?? '').toString();
+          final args = payload
+              .split('\n')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+          await _handleDeepLinkArgs(args);
         }
       });
       _accentSub = SystemTheme.onChange.listen((event) {
@@ -305,7 +323,28 @@ class _KisakiAppState extends ConsumerState<KisakiApp>
         if (mounted) {
           _syncBackdrop();
         }
+        if (widget.initialArgs.isNotEmpty) {
+          await _handleDeepLinkArgs(widget.initialArgs);
+        }
       });
+    }
+  }
+
+  Future<void> _handleDeepLinkArgs(List<String> args) async {
+    final cmd = DeepLinkService.parseArgs(args);
+    if (cmd == null) return;
+    final services = tryAppServices();
+    if (services == null) return;
+    final game = await services.repo.getGame(cmd.gameId);
+    if (game == null) {
+      showNotice('未找到编号为 ${cmd.gameId} 的作品，已忽略启动请求', error: true);
+      return;
+    }
+    if (cmd.action == DeepLinkAction.launchGame) {
+      await GameLaunchService.launchAndTrack(game, ref);
+    } else {
+      ref.read(tabIndexProvider.notifier).state = Tabs.library;
+      showNotice('已定位作品：「${game.displayName}」');
     }
   }
 
@@ -323,6 +362,7 @@ class _KisakiAppState extends ConsumerState<KisakiApp>
     _accentSub?.cancel();
     if (widget.enableDesktopHooks) {
       _trayPopupChannel.setMethodCallHandler(null);
+      _deepLinkChannel.setMethodCallHandler(null);
       windowManager.removeListener(this);
       trayManager.removeListener(this);
     }

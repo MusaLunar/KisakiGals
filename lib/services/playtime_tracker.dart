@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
@@ -12,6 +13,7 @@ import '../app_services.dart';
 import '../core/constants.dart';
 import '../data/models.dart';
 import '../data/settings_store.dart';
+import 'idle_audio_service.dart';
 import 'process_monitor.dart';
 import 'save_write_watcher.dart';
 import 'window_capture.dart';
@@ -23,11 +25,13 @@ class PlaytimeTracker {
   final _controller = StreamController<PlaySessionEnd>.broadcast();
   final _captureController = StreamController<PlayPathCaptureEvent>.broadcast();
 
-  /// 可注入的 Win32 取消置顶、进程枚举与前台 PID 钩子（默认走原生实现，测试可替换）。
+  /// 可注入的 Win32 取消置顶、进程枚举、前台 PID、空闲秒数与按进程静音钩子。
   ({int matchedWindows, int clearedWindows}) Function(Set<int> pids)?
       onClearTopmost;
   List<ProcInfo> Function()? enumerateProcessesFn;
   int Function()? foregroundPidFn;
+  int Function()? idleSecondsFn;
+  ProcessAudioController? audioController;
 
   /// Magpie 无头超分协同钩子：
   /// - [extraForegroundPid] 返回超分全屏层 PID，使其计入前台时长且允许 F12 截图；
@@ -40,6 +44,11 @@ class PlaytimeTracker {
   bool Function(String chord)? isHotkeyChordDownFn;
   void Function()? onToggleMagpieHotkey;
   void Function()? onSessionStopping;
+
+  /// 未结束会话定时持久化钩子（崩溃恢复基础，可注入测试）。
+  Future<void> Function(GameSession checkpoint)? onPersistCheckpoint;
+  Future<void> Function(String sessionUid)? onDiscardCheckpoint;
+  Duration checkpointInterval = const Duration(seconds: 30);
 
   /// 会话结束事件流。
   Stream<PlaySessionEnd> get onSessionEnd => _controller.stream;
@@ -67,13 +76,26 @@ class PlaytimeTracker {
 
   int? _gameId;
   String _exeName = '';
+  String _preferredProcessName = '';
   Set<String> _watchNames = {};
   Set<int> _lastMatchedPids = {};
   int _trackingEpoch = 0;
   TimeTrackingMode _mode = TimeTrackingMode.foreground;
 
+  // KG-02：离开暂停计时 & 切后台按进程静音
+  bool _idlePauseEnabled = false;
+  int _idleThresholdSeconds = 300;
+  bool _autoPlayExempt = false;
+  bool _isIdlePaused = false;
+  bool _backgroundMuteEnabled = false;
+  BackgroundMuteCoordinator? _muteCoordinator;
+
   DateTime? _startedAt;
+  DateTime? _lastCheckpointAt;
+  String _sessionUid = '';
   int _countedSeconds = 0;
+  int _lastCheckpointSeconds = 0;
+  bool _checkpointWritten = false;
   int _misses = 0; // 连续未见游戏进程的次数
   bool _sawProcess = false;
 
@@ -81,6 +103,32 @@ class PlaytimeTracker {
   bool get tracking => _gameId != null;
 
   int? get trackedGameId => _gameId;
+
+  String get activeSessionUid => _sessionUid;
+
+  DateTime? get activeStartedAt => _startedAt;
+
+  bool get isIdlePaused => _isIdlePaused;
+
+  bool get isBackgroundMuted =>
+      _muteCoordinator?.isMutedByCoordinator ?? false;
+
+  String get preferredProcessName => _preferredProcessName;
+
+  /// 运行中动态切换追踪的进程名（例如启动器退出后追踪真正游戏主进程，KG-07）。
+  void setPreferredProcessName(String processExeName) {
+    final clean = processExeName.trim().toLowerCase();
+    _preferredProcessName = clean;
+    if (clean.isNotEmpty) {
+      _watchNames.add(clean);
+    }
+  }
+
+  /// 运行中切换自动播放豁免空闲暂停（KG-02）。
+  void setAutoPlayExempt(bool exempt) {
+    _autoPlayExempt = exempt;
+    if (exempt) _isIdlePaused = false;
+  }
 
   /// 最近一次轮询命中该游戏的进程 PID 集合。
   Set<int> get lastMatchedPids => Set.unmodifiable(_lastMatchedPids);
@@ -214,6 +262,11 @@ class PlaytimeTracker {
     required TimeTrackingMode mode,
     bool disableTopmost = false,
     bool keepDisableTopmost = false,
+    String preferredProcessName = '',
+    bool idlePauseEnabled = false,
+    int idleThresholdSeconds = 300,
+    bool autoPlayExempt = false,
+    bool backgroundMuteEnabled = false,
   }) {
     stopTracking(saveSession: true);
     _trackingEpoch++;
@@ -222,11 +275,25 @@ class PlaytimeTracker {
     _mode = mode;
     _disableTopmost = disableTopmost;
     _keepDisableTopmost = keepDisableTopmost;
+    _preferredProcessName = preferredProcessName.trim().toLowerCase();
+    _idlePauseEnabled = idlePauseEnabled;
+    _idleThresholdSeconds = idleThresholdSeconds.clamp(1, 7200);
+    _autoPlayExempt = autoPlayExempt;
+    _isIdlePaused = false;
+    _backgroundMuteEnabled = backgroundMuteEnabled;
+    _muteCoordinator = BackgroundMuteCoordinator(
+      audioController ?? WindowsWasapiAudioController(),
+    );
     _oneShotTopmostDone = false;
     _oneShotWindowSeenPasses = 0;
     _topmostBurstTicks = 0;
     _startedAt = DateTime.now();
+    _lastCheckpointAt = _startedAt;
+    _sessionUid =
+        's_${_startedAt!.microsecondsSinceEpoch}_${Random().nextInt(1 << 24).toRadixString(16)}';
     _countedSeconds = 0;
+    _lastCheckpointSeconds = 0;
+    _checkpointWritten = false;
     _misses = 0;
     _sawProcess = false;
     _lastMatchedPids = {};
@@ -235,7 +302,10 @@ class PlaytimeTracker {
     saveWatcher.start(gameId, gameDir: directory, since: _startedAt!);
 
     _exeName = exePath.split(Platform.pathSeparator).last.toLowerCase();
-    _watchNames = {_exeName};
+    _watchNames = {
+      if (_exeName.isNotEmpty) _exeName,
+      if (_preferredProcessName.isNotEmpty) _preferredProcessName,
+    };
     // 异步、限深扫描游戏目录下的启动器/子可执行文件，避免启动瞬间同步遍历卡顿 UI 线程
     unawaited(_scanDirectoryExesAsync(directory, epoch));
     unawaited(_loadHotkeySetting());
@@ -481,14 +551,39 @@ class PlaytimeTracker {
       }
       final fgPid = _foregroundPid();
       final extraFg = extraForegroundPid?.call();
-      final counting = _mode == TimeTrackingMode.elapsed ||
-          matched.contains(fgPid) ||
-          (extraFg != null && fgPid == extraFg);
+      final isGameFg =
+          matched.contains(fgPid) || (extraFg != null && fgPid == extraFg);
+
+      // KG-02：切后台按进程静音，切回前台立即恢复原静音状态
+      _muteCoordinator?.update(
+        enabled: _backgroundMuteEnabled,
+        isForeground: isGameFg,
+        gamePids: matched,
+      );
+
+      // KG-02：空闲暂停计时（自动播放豁免时跳过暂停）
+      if (_idlePauseEnabled && !_autoPlayExempt) {
+        final idleSec = (idleSecondsFn ?? querySystemIdleSeconds)();
+        _isIdlePaused = idleSec >= _idleThresholdSeconds;
+      } else {
+        _isIdlePaused = false;
+      }
+
+      final counting =
+          !_isIdlePaused && (_mode == TimeTrackingMode.elapsed || isGameFg);
       if (counting) {
         _countedSeconds += 2;
+        final now = DateTime.now();
+        if (_countedSeconds > _lastCheckpointSeconds &&
+            (_lastCheckpointAt == null ||
+                now.difference(_lastCheckpointAt!) >= checkpointInterval)) {
+          unawaited(flushCheckpointNow());
+        }
       }
     } else {
       _lastMatchedPids = {};
+      _isIdlePaused = false;
+      _muteCoordinator?.restoreAll();
       _misses++;
       // 进程消失 ≥4 秒（2 次轮询） → 会话结束（尚未出现进程时给 60s 启动宽限）
       if (_sawProcess && _misses >= 2) {
@@ -500,6 +595,33 @@ class PlaytimeTracker {
       }
     }
   }
+
+  /// 立即将当前进行中的未闭合会话写入持久化检查点（供定时调用与测试）。
+  Future<void> flushCheckpointNow() async {
+    final gameId = _gameId;
+    final start = _startedAt;
+    final uid = _sessionUid;
+    final sec = _countedSeconds;
+    if (gameId == null || start == null || uid.isEmpty || sec <= 0) return;
+    final persist = onPersistCheckpoint;
+    if (persist == null) return;
+    _lastCheckpointAt = DateTime.now();
+    _lastCheckpointSeconds = sec;
+    _checkpointWritten = true;
+    try {
+      await persist(GameSession(
+        gameId: gameId,
+        start: start,
+        end: _lastCheckpointAt!,
+        seconds: sec,
+        closed: false,
+        sessionUid: uid,
+      ));
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  void tickForTest() => _tick();
 
   /// 结束跟踪；始终发出事件（session 可为 null，用于 UI 复位），有有效时长时才计会话。
   void stopTracking({bool saveSession = true}) {
@@ -517,23 +639,41 @@ class PlaytimeTracker {
     _oneShotTopmostDone = false;
     _oneShotWindowSeenPasses = 0;
     _topmostBurstTicks = 0;
+    _isIdlePaused = false;
+    _muteCoordinator?.restoreAll();
+    _muteCoordinator = null;
     onSessionStopping?.call();
     // 监视器自己会取消定时器并补最后一轮扫描，命中记入 lastHits；
     // 这里不 await（stopTracking 是同步 API，且它绝不抛异常）
     unawaited(saveWatcher.stop());
     final game = _gameId;
     final start = _startedAt;
+    final uid = _sessionUid;
+    final hadCheckpoint = _checkpointWritten;
     _gameId = null;
     _startedAt = null;
+    _lastCheckpointAt = null;
+    _sessionUid = '';
+    _lastCheckpointSeconds = 0;
+    _checkpointWritten = false;
     _watchNames = {};
     _lastMatchedPids = {};
     if (game == null || start == null) return;
     final end = DateTime.now();
     final elapsed = end.difference(start).inSeconds;
-    final session =
-        saveSession && _countedSeconds > 0
-            ? GameSession(gameId: game, start: start, end: end, seconds: _countedSeconds)
-            : null;
+    final session = saveSession && _countedSeconds > 0
+        ? GameSession(
+            gameId: game,
+            start: start,
+            end: end,
+            seconds: _countedSeconds,
+            closed: true,
+            sessionUid: uid,
+          )
+        : null;
+    if (session == null && hadCheckpoint && uid.isNotEmpty) {
+      unawaited(onDiscardCheckpoint?.call(uid));
+    }
     _controller.add(PlaySessionEnd(
         session: session, elapsedSeconds: elapsed, gameId: game));
     _restoreFocusIfEnabled();

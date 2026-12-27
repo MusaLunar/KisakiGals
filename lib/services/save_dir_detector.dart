@@ -22,6 +22,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/utils.dart';
 import '../data/models.dart';
+import 'ludusavi_manifest.dart';
 import 'save_write_watcher.dart';
 
 /// 一个「疑似存档目录」候选。
@@ -109,8 +110,10 @@ class SaveDirDetector {
     Game game, {
     List<String> writeHits = const [],
     DateTime? since,
+    String? steamAppId,
+    String? manifestPath,
   }) async {
-    // 四个来源共用同一个截止时间：并发执行，总耗时 ≈ 最慢的那个
+    // 四个来源 + Ludusavi 离线清单共用同一个截止时间：并发执行，总耗时 ≈ 最慢的那个
     final deadline = DateTime.now().add(_budget);
     final variants = nameVariants(game);
     final developers = _variantsOf([game.developer]);
@@ -126,12 +129,48 @@ class SaveDirDetector {
       _guard(() => _fromUserDirs(variants, developers, deadline)),
       _guard(() => _fromRegistry(variants, developers, deadline)),
       _guard(() => _fromWriteHits(hits, deadline)),
+      _guard(() => _fromLudusaviManifest(
+            game,
+            steamAppId: steamAppId,
+            manifestPath: manifestPath,
+            deadline: deadline,
+          )),
     ];
     final all = <SaveDirCandidate>[];
     for (final job in jobs) {
       all.addAll(await job);
     }
     return _merge(all, since);
+  }
+
+  // ========================= 来源 5：Ludusavi 离线清单 =========================
+
+  static Future<List<SaveDirCandidate>> _fromLudusaviManifest(
+    Game game, {
+    String? steamAppId,
+    String? manifestPath,
+    required DateTime deadline,
+  }) async {
+    if (manifestPath != null && manifestPath.trim().isNotEmpty) {
+      await LudusaviManifestService.instance.loadUserManifestFile(manifestPath);
+    }
+    final matches = LudusaviManifestService.instance
+        .matchGame(game, steamAppId: steamAppId);
+    if (matches.isEmpty) return const [];
+    final out = <SaveDirCandidate>[];
+    for (final m in matches) {
+      if (_expired(deadline)) break;
+      final stat = await _statDir(m.resolvedPath, deadline: deadline);
+      final sourceLabel =
+          m.sourceTag == 'user_manifest' ? 'Ludusavi 本地清单' : '离线清单规则';
+      out.add(_make(
+        m.resolvedPath,
+        stat.$1 ? 92 : 68,
+        '$sourceLabel匹配（${m.matchedTitle}）',
+        stat,
+      ));
+    }
+    return out;
   }
 
   // ============================ 来源 1：游戏目录内 ============================

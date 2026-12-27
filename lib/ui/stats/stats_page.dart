@@ -11,11 +11,16 @@ import '../../core/constants.dart';
 import '../../core/utils.dart';
 import '../../data/models.dart';
 import '../../providers.dart';
+import '../../services/character_wall_service.dart';
+import '../../services/rating_milestone_service.dart';
+import '../../services/stats_export_service.dart';
 import '../fluent/fluent_icons.dart';
 import '../fluent/fluent_motion.dart';
+import '../fluent/fluent_notices.dart';
 import '../fluent/fluent_surfaces.dart';
 import '../fluent/fluent_theme.dart';
 import '../library/game_actions.dart';
+import 'stats_extras_dialogs.dart';
 import 'word_cloud.dart';
 
 const double _kChartHeight = 188;
@@ -30,6 +35,83 @@ class StatsPage extends ConsumerStatefulWidget {
 class _StatsPageState extends ConsumerState<StatsPage> {
   final _scrollCtrl = ScrollController();
   StatsPeriod _period = StatsPeriod.month;
+  ({String from, String to})? _customRange;
+  AggStats? _customStats;
+  List<TagItem>? _customTags;
+  StreakStats _streaks =
+      const StreakStats(currentStreakDays: 0, longestStreakDays: 0);
+  MilestoneSnapshot? _milestones;
+  List<DeveloperRetrospective> _developers = const [];
+  List<YearBucket> _yearBuckets = const [];
+  ({List<RatingBucket> buckets, int unratedCount}) _ratingDist = (
+    buckets: const [],
+    unratedCount: 0,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSupplemental();
+  }
+
+  Future<void> _loadSupplemental() async {
+    final s = tryAppServices();
+    if (s == null) return;
+    try {
+      final dates = await s.repo.allActivePlayDates();
+      final streaks = StatsAnalytics.computeStreaks(dates);
+      final games = await s.repo.listGames();
+      final clearedRoutes = await s.repo.clearedRouteCount();
+      final favChars = await s.repo.listFavoriteCharacters();
+      final milestones = await MilestoneEvaluator.evaluate(
+        settings: s.settings,
+        games: games,
+        longestStreakDays: streaks.longestStreakDays,
+        clearedRoutes: clearedRoutes,
+        favoriteCharacterCount: favChars.length,
+      );
+      final devs = CharacterWallService.developerRetrospective(
+        games,
+        vocabulary: s.vocabulary,
+      );
+      final years = StatsAnalytics.releaseYearDistribution(games);
+      final ratings = StatsAnalytics.ratingDistribution(games);
+      if (!mounted) return;
+      setState(() {
+        _streaks = streaks;
+        _milestones = milestones;
+        _developers = devs;
+        _yearBuckets = years;
+        _ratingDist = ratings;
+      });
+      if (milestones.enabled && milestones.isInitialHistoricalSummary) {
+        showNotice(
+          '本地里程碑已启用：历史汇总已解锁 ${milestones.unlockedCount}/${milestones.entries.length} 项',
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickCustomRange() async {
+    final picked = await showCustomStatsRangeDialog(
+      context,
+      initialFrom: _customRange?.from,
+      initialTo: _customRange?.to,
+    );
+    if (picked == null) return;
+    final s = tryAppServices();
+    if (s == null) return;
+    final st =
+        await s.repo.statsRange(fromDate: picked.from, toDate: picked.to);
+    final tg =
+        await s.repo.tagCloudRange(fromDate: picked.from, toDate: picked.to);
+    if (!mounted) return;
+    setState(() {
+      _customRange = picked;
+      _customStats = st;
+      _customTags = tg;
+    });
+  }
 
   @override
   void dispose() {
@@ -70,7 +152,12 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 FluentSegmentedControl<StatsPeriod>(
                   compact: true,
                   selected: _period,
-                  onChanged: (next) => setState(() => _period = next),
+                  onChanged: (next) => setState(() {
+                    _period = next;
+                    _customRange = null;
+                    _customStats = null;
+                    _customTags = null;
+                  }),
                   items: [
                     for (final p in StatsPeriod.values)
                       FluentSegmentItem<StatsPeriod>(
@@ -79,11 +166,47 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                       ),
                   ],
                 ),
+                if (tryAppServices() != null) ...[
+                  Button(
+                    onPressed: _pickCustomRange,
+                    child: Text(
+                      _customRange == null
+                          ? '自选周期'
+                          : '${_customRange!.from} ~ ${_customRange!.to}',
+                    ),
+                  ),
+                  Button(
+                    onPressed: () =>
+                        showCharacterAndRetrospectiveDialog(context, ref),
+                    child: const Text('角色 / 声优 / 厂商'),
+                  ),
+                  Button(
+                    onPressed: () {
+                      final st =
+                          _customStats ?? statsAsync.valueOrNull ?? AggStats();
+                      final tg =
+                          _customTags ?? cloudAsync.valueOrNull ?? const [];
+                      final label = _customRange != null
+                          ? '${_customRange!.from} 至 ${_customRange!.to}'
+                          : _period.label;
+                      showStatsExportDialog(
+                        context,
+                        ref,
+                        periodLabel: label,
+                        stats: st,
+                        streaks: _streaks,
+                        tags: tg,
+                      );
+                    },
+                    child: const Text('导出海报 / 评分表'),
+                  ),
+                ],
                 Button(
                   onPressed: () {
                     ref.invalidate(statsProvider(_period));
                     ref.invalidate(tagCloudProvider(_period));
                     ref.invalidate(ratedGamesProvider);
+                    _loadSupplemental();
                   },
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -118,8 +241,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
         ),
         data: (stats) => _buildContent(
           context,
-          stats,
-          cloudAsync,
+          _customStats ?? stats,
+          _customTags != null ? AsyncValue.data(_customTags!) : cloudAsync,
           ratedAsync,
         ),
       ),
@@ -212,8 +335,163 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             ),
             onRetry: () => ref.invalidate(ratedGamesProvider),
           ),
+          if (tryAppServices() != null) ...[
+            const SizedBox(height: 16),
+            _buildExtendedRetrospectiveSection(context),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildExtendedRetrospectiveSection(BuildContext context) {
+    final theme = FluentTheme.of(context);
+    final ms = _milestones;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FluentSurfaceCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '连续游玩 · 发行年份与评分分布',
+                      style: theme.typography.bodyStrong,
+                    ),
+                  ),
+                  FluentBadge(
+                    text:
+                        '当前连续 ${_streaks.currentStreakDays} 天 · 最长 ${_streaks.longestStreakDays} 天',
+                  ),
+                ],
+              ),
+              if (_developers.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final d in _developers.take(8))
+                      FluentBadge(
+                        text: d.ratedCount > 0
+                            ? '${d.name} (${d.gameCount}部 · ${d.averageRating.toStringAsFixed(1)}分)'
+                            : '${d.name} (${d.gameCount}部)',
+                        onTap: () =>
+                            jumpToLibraryFiltered(ref, developer: d.name),
+                      ),
+                  ],
+                ),
+              ],
+              if (_yearBuckets.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text('按发售年份跳转筛选', style: theme.typography.caption),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final y in _yearBuckets.take(12))
+                      FluentBadge(
+                        text: '${y.year} (${y.count})',
+                        onTap: () {
+                          ref.read(libraryFilterProvider.notifier).state =
+                              LibraryFilter()
+                                ..releaseYearMin = y.year
+                                ..releaseYearMax = y.year;
+                          ref.read(tabIndexProvider.notifier).state = 1;
+                        },
+                      ),
+                  ],
+                ),
+              ],
+              if (_ratingDist.buckets.any((b) => b.count > 0)) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '个人评分分布（未评分 ${_ratingDist.unratedCount} 部）',
+                  style: theme.typography.caption,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final b in _ratingDist.buckets)
+                      FluentBadge(
+                        text: '${b.label}: ${b.count}',
+                        onTap: b.count == 0
+                            ? null
+                            : () {
+                                ref.read(libraryFilterProvider.notifier).state =
+                                    LibraryFilter()
+                                      ..ratingMin = b.minScore
+                                      ..ratingMax = b.maxScore;
+                                ref.read(tabIndexProvider.notifier).state = 1;
+                              },
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        FluentSurfaceCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '本地里程碑（可选）',
+                      style: theme.typography.bodyStrong,
+                    ),
+                  ),
+                  ToggleSwitch(
+                    checked: ms?.enabled == true,
+                    content: Text(ms?.enabled == true ? '已启用' : '已关闭'),
+                    onChanged: (v) async {
+                      final s = tryAppServices();
+                      if (s == null) return;
+                      await MilestoneEvaluator.setEnabled(s.settings, v);
+                      await _loadSupplemental();
+                    },
+                  ),
+                ],
+              ),
+              if (ms != null && ms.enabled) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '已达成 ${ms.unlockedCount} / ${ms.entries.length}',
+                  style: theme.typography.caption
+                      ?.copyWith(color: theme.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final e in ms.entries)
+                      FluentBadge(
+                        text: e.unlocked
+                            ? '✓ ${e.title} (${e.current}/${e.target})'
+                            : '${e.title} (${e.current}/${e.target})',
+                        selected: e.unlocked,
+                        foreground: e.unlocked ? theme.accentInk : null,
+                        background: e.unlocked ? theme.accentTint : null,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

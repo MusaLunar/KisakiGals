@@ -81,7 +81,7 @@ class CloudSyncService {
       Future<void> Function(Game, double?) onSave) async {
     final dio = _dio({
       'Authorization': 'Bearer $token',
-      'User-Agent': 'MusaLunar/KisakiGals/0.2.0 (Sync)',
+      'User-Agent': 'MusaLunar/${AppInfo.name}/${AppInfo.version} (Sync)',
     });
     final items = <Map<String, dynamic>>[];
     for (var offset = 0; offset < 1000; offset += 100) {
@@ -182,7 +182,7 @@ class CloudSyncService {
       Future<void> Function(Game, double?) onSave) async {
     final dio = _dio({
       'Authorization': 'Bearer $token',
-      'User-Agent': 'MusaLunar/KisakiGals/0.2.0',
+      'User-Agent': 'MusaLunar/${AppInfo.name}/${AppInfo.version}',
     });
     final items = <Map<String, dynamic>>[];
     for (var page = 1; page <= 10; page++) {

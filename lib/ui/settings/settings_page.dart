@@ -20,9 +20,16 @@ import '../../services/ai_service.dart';
 import '../../services/auto_backup_scheduler.dart';
 import '../../services/autostart.dart';
 import '../../services/cloud_sync.dart';
+import '../../services/export_diagnostics_service.dart';
+import '../../services/local_mcp_server.dart';
+import '../add/folder_import_dialog.dart';
+import '../detail/game_storage_assist_dialogs.dart';
+import 'webdav_settings.dart';
 import '../../services/kungal_oauth.dart';
+import '../../services/launch_profile_store.dart';
 import '../../services/magpie_service.dart';
 import '../../services/plugin_system.dart';
+import '../../services/shortcut_service.dart';
 import '../../services/update_checker.dart';
 import '../../services/upload/upload.dart';
 import '../../services/window_capture.dart';
@@ -75,7 +82,8 @@ const List<_SectionMeta> _kSettingsSections = [
     navLabel: '游戏库与网络',
     heading: '游戏库与网络',
     subtitle: '本地游戏库根目录、网络代理、聚合接口与元数据源',
-    keywords: '游戏库 根目录 迁移 重定位 网络 代理 proxy searchgal 聚合 接口 元数据 刮削 数据源 vndb bangumi dlsite steam cngal',
+    keywords:
+        '文件夹 批量 导入 扫描 监控 游戏库 根目录 迁移 重定位 网络 代理 proxy searchgal 聚合 接口 元数据 刮削 数据源 vndb bangumi dlsite steam cngal',
   ),
   _SectionMeta(
     index: SettingsSections.accountsAndSync,
@@ -83,7 +91,8 @@ const List<_SectionMeta> _kSettingsSections = [
     navLabel: '账号与云同步',
     heading: '账号与云同步',
     subtitle: '第三方平台授权、API Token 与游玩记录双向同步',
-    keywords: '账号 云端 同步 授权 oauth 鲲gal nextmoe bangumi vndb hikarinagi token 登录',
+    keywords:
+        'WebDAV 坚果云 Nextcloud 自建 网盘 账号 云端 同步 授权 oauth 鲲gal nextmoe bangumi vndb hikarinagi token 登录',
   ),
   _SectionMeta(
     index: SettingsSections.ai,
@@ -1349,6 +1358,10 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
   String _trackingMode = 'foreground';
   String _screenshotHotkey = 'F12';
   bool _recordingHotkey = false;
+  bool _idlePauseEnabled = false;
+  int _idleThresholdSec = 300;
+  bool _bgMuteEnabled = false;
+  bool _protocolRegistered = false;
 
   @override
   void initState() {
@@ -1382,6 +1395,19 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
     final close = await s.getString(SettingsStore.kCloseBehavior, 'exit');
     final tracking = await s.getString(SettingsStore.kTrackingMode, 'foreground');
     final hotkey = await s.getString(SettingsStore.kScreenshotHotkey, 'F12');
+    final idleEnabled = await s.getBool(
+      LaunchProfileStore.kGlobalIdleEnabled,
+      def: false,
+    );
+    final idleThreshold = await s.getInt(
+      LaunchProfileStore.kGlobalIdleThresholdSec,
+      300,
+    );
+    final bgMute = await s.getBool(
+      LaunchProfileStore.kGlobalBgMuteEnabled,
+      def: false,
+    );
+    final protocolReg = await ShortcutService.isProtocolRegistered();
     if (!mounted) return;
     setState(() {
       _autostart = autostart;
@@ -1391,6 +1417,10 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
       _closeBehavior = close;
       _trackingMode = tracking;
       _screenshotHotkey = hotkey;
+      _idlePauseEnabled = idleEnabled;
+      _idleThresholdSec = idleThreshold;
+      _bgMuteEnabled = bgMute;
+      _protocolRegistered = protocolReg;
     });
   }
 
@@ -1527,6 +1557,72 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
               ),
             ),
             _SearchLabeledItem(
+              keywords: '空闲 暂停 挂机 自动暂停 计时',
+              child: _ToggleSettingRow(
+                title: '空闲自动暂停计时',
+                subtitle: '超过阈值无键鼠输入时暂停计时，避免挂机虚高；可在单作启动配置中启用自动播放豁免',
+                checked: _idlePauseEnabled,
+                onChanged: (v) async {
+                  await tryAppServices()?.settings.setBool(
+                        LaunchProfileStore.kGlobalIdleEnabled,
+                        v,
+                      );
+                  if (!mounted) return;
+                  setState(() => _idlePauseEnabled = v);
+                },
+              ),
+            ),
+            if (_idlePauseEnabled)
+              _SearchLabeledItem(
+                keywords: '空闲 阈值 分钟 秒 暂停',
+                child: _SettingRow(
+                  title: '空闲判定阈值',
+                  subtitle: '连续无输入达到此时长后进入空闲暂停',
+                  trailing: SizedBox(
+                    width: 190,
+                    child: ComboBox<int>(
+                      isExpanded: true,
+                      value: const [180, 300, 600, 900, 1800]
+                              .contains(_idleThresholdSec)
+                          ? _idleThresholdSec
+                          : 300,
+                      items: const [
+                        ComboBoxItem(value: 180, child: Text('3 分钟')),
+                        ComboBoxItem(value: 300, child: Text('5 分钟')),
+                        ComboBoxItem(value: 600, child: Text('10 分钟')),
+                        ComboBoxItem(value: 900, child: Text('15 分钟')),
+                        ComboBoxItem(value: 1800, child: Text('30 分钟')),
+                      ],
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        await tryAppServices()?.settings.setInt(
+                              LaunchProfileStore.kGlobalIdleThresholdSec,
+                              v,
+                            );
+                        if (!mounted) return;
+                        setState(() => _idleThresholdSec = v);
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            _SearchLabeledItem(
+              keywords: '后台 静音 音频 切窗 失焦',
+              child: _ToggleSettingRow(
+                title: '游戏切至后台自动静音',
+                subtitle: '仅在游戏窗口失焦时静音该游戏进程，切回或退出后恢复其原有静音状态',
+                checked: _bgMuteEnabled,
+                onChanged: (v) async {
+                  await tryAppServices()?.settings.setBool(
+                        LaunchProfileStore.kGlobalBgMuteEnabled,
+                        v,
+                      );
+                  if (!mounted) return;
+                  setState(() => _bgMuteEnabled = v);
+                },
+              ),
+            ),
+            _SearchLabeledItem(
               keywords: '游玩路径 截图 热键 快捷键 录制 f12',
               child: KeyboardListener(
                 focusNode: _hotkeyFocusNode,
@@ -1617,6 +1713,30 @@ class _GameAndLaunchSectionState extends ConsumerState<_GameAndLaunchSection> {
                 if (!mounted) return;
                 setState(() => _autostart = v);
               },
+            ),
+            _SearchLabeledItem(
+              keywords: '协议 链接 kisakigals 快捷方式 命令行 外部启动',
+              child: _ToggleSettingRow(
+                title: '注册 kisakigals:// 协议链接',
+                subtitle: '默认关闭；开启后仅在当前用户 HKCU 注册，供外部或快捷方式通过 kisakigals://launch/<id> 唤起',
+                checked: _protocolRegistered,
+                onChanged: (v) async {
+                  try {
+                    if (v) {
+                      await ShortcutService.registerProtocol();
+                    } else {
+                      await ShortcutService.unregisterProtocol();
+                    }
+                    if (!mounted) return;
+                    setState(() => _protocolRegistered = v);
+                    showNotice(
+                      v ? '已注册 kisakigals:// 协议链接' : '已注销 kisakigals:// 协议链接',
+                    );
+                  } catch (e) {
+                    showNotice('协议操作失败：$e', error: true);
+                  }
+                },
+              ),
             ),
             _SettingRow(
               title: '关闭应用时',
@@ -1746,6 +1866,14 @@ class _LibraryAndNetworkSectionState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (services != null) ...[
+          _SettingsGroupCard(title: '文件夹监控', children: [
+            _SearchLabeledItem(
+                keywords: '文件夹 监控 批量 导入 扫描 自动入库',
+                child: FolderWatchSettings(services.importer))
+          ]),
+          const SizedBox(height: 16),
+        ],
         _SettingsGroupCard(
           title: '游戏库目录',
           children: [
@@ -2104,6 +2232,14 @@ class _AccountsAndSyncSectionState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (tryAppServices() != null) ...[
+          _SettingsGroupCard(title: 'WebDAV 数据同步', children: [
+            _SearchLabeledItem(
+                keywords: 'WebDAV 坚果云 Nextcloud InfiniCLOUD 自建 网盘 同步',
+                child: WebDavSettings(tryAppServices()!.dav))
+          ]),
+          const SizedBox(height: 16),
+        ],
         _SettingsGroupCard(
           title: '第三方平台账号与同步',
           children: [
@@ -2699,6 +2835,9 @@ class _StorageAndBackupSectionState
   int _backupExitMinHours = 6;
   int _backupKeep = 20;
   int _saveBackupKeep = 10;
+  bool _mcpEnabled = false;
+  int _mcpPort = LocalReadOnlyMcpServer.kDefaultPort;
+  String _mcpToken = '';
 
   @override
   void initState() {
@@ -2717,6 +2856,13 @@ class _StorageAndBackupSectionState
     final exitMinHours = await s.getInt(SettingsStore.kBackupExitMinHours, 6);
     final backupKeep = await s.getInt(SettingsStore.kBackupKeep, 20);
     final saveKeep = await s.getInt(SettingsStore.kSaveBackupKeep, 10);
+    final mcpEnabled =
+        await s.getBool(LocalReadOnlyMcpServer.kEnabled, def: false);
+    final mcpPort = await s.getInt(
+      LocalReadOnlyMcpServer.kPort,
+      LocalReadOnlyMcpServer.kDefaultPort,
+    );
+    final mcpToken = await s.getString(LocalReadOnlyMcpServer.kToken, '');
 
     final backupsDir = Directory(services.paths.backups);
     final count = backupsDir.existsSync()
@@ -2737,6 +2883,9 @@ class _StorageAndBackupSectionState
       _backupExitMinHours = exitMinHours;
       _backupKeep = backupKeep;
       _saveBackupKeep = saveKeep;
+      _mcpEnabled = mcpEnabled;
+      _mcpPort = mcpPort;
+      _mcpToken = mcpToken;
     });
   }
 
@@ -2871,9 +3020,19 @@ class _StorageAndBackupSectionState
             _SettingRow(
               title: '元数据与封面缓存',
               subtitle: '元数据缓存 24 小时，清理缓存不影响游戏库。',
-              trailing: Button(
-                onPressed: () => _clearCacheDialog(context),
-                child: const Text('清理缓存'),
+              trailing: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Button(
+                    onPressed: () => showStorageManagerDialog(context),
+                    child: const Text('空间统计与安全清理…'),
+                  ),
+                  Button(
+                    onPressed: () => _clearCacheDialog(context),
+                    child: const Text('清理缓存'),
+                  ),
+                ],
               ),
             ),
           ],
@@ -3037,8 +3196,173 @@ class _StorageAndBackupSectionState
             ),
           ],
         ),
+        const SizedBox(height: 14),
+        _SettingsGroupCard(
+          title: '数据导出、脱敏诊断与本机只读 MCP',
+          children: [
+            _SearchLabeledItem(
+              keywords: '导出 csv json markdown 表格 迁移',
+              child: _SettingRow(
+                title: '导出游戏库数据',
+                subtitle: 'CSV 内置 UTF-8 BOM 以兼容中文 Excel；JSON 与 Markdown 不含账号凭据',
+                trailing: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final fmt in const ['csv', 'json', 'md'])
+                      Button(
+                        onPressed: () => _exportLibraryFormat(fmt),
+                        child: Text('导出 ${fmt.toUpperCase()}'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            _SearchLabeledItem(
+              keywords: '诊断 脱敏 日志 排错 隐私',
+              child: _SettingRow(
+                title: '导出脱敏诊断包',
+                subtitle: '自动剔除所有令牌、密码、邮箱与绝对路径，仅由您自行决定是否分享',
+                trailing: Button(
+                  onPressed: _exportDiagnosticsBundle,
+                  child: const Text('导出脱敏诊断 (.json)'),
+                ),
+              ),
+            ),
+            _SearchLabeledItem(
+              keywords: 'mcp 只读 本机 接口 127.0.0.1 token 授权',
+              child: _ToggleSettingRow(
+                title: '启用本机只读 MCP 服务（默认关闭）',
+                subtitle: _mcpEnabled
+                    ? '仅监听 http://127.0.0.1:$_mcpPort/mcp，强制 Bearer 令牌鉴权且仅开放只读查询'
+                    : '供本机 AI 客户端只读查询游戏库，关闭时不监听任何端口',
+                checked: _mcpEnabled,
+                onChanged: _toggleMcpServer,
+              ),
+            ),
+            if (_mcpEnabled && _mcpToken.isNotEmpty)
+              _SettingRow(
+                title: 'MCP 访问令牌（仅本机使用）',
+                subtitle: 'Endpoint: http://127.0.0.1:$_mcpPort/mcp',
+                trailing: Wrap(
+                  spacing: 8,
+                  children: [
+                    Button(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: _mcpToken));
+                        showNotice('已复制本机 MCP Bearer 令牌');
+                      },
+                      child: const Text('复制令牌'),
+                    ),
+                    Button(
+                      onPressed: _rotateMcpToken,
+                      child: const Text('重置令牌'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ],
     );
+  }
+
+  Future<void> _exportLibraryFormat(String fmt) async {
+    final s = tryAppServices();
+    if (s == null) {
+      showNotice('应用服务未初始化', error: true);
+      return;
+    }
+    final dir = await FilePicker.platform.getDirectoryPath(
+      dialogTitle: '选择导出保存目录',
+    );
+    if (dir == null || dir.isEmpty) return;
+    final games = await s.repo.listGames();
+    final content = switch (fmt) {
+      'csv' => LibraryDataExporter.exportCsv(games),
+      'json' => LibraryDataExporter.exportJson(games),
+      _ => LibraryDataExporter.exportMarkdown(games),
+    };
+    final outPath =
+        '$dir${Platform.pathSeparator}kisakigals_export_${DateTime.now().millisecondsSinceEpoch}.$fmt';
+    await File(outPath).writeAsString(content);
+    showNotice('已导出 ${games.length} 部作品：$outPath');
+  }
+
+  Future<void> _exportDiagnosticsBundle() async {
+    final s = tryAppServices();
+    if (s == null) {
+      showNotice('应用服务未初始化', error: true);
+      return;
+    }
+    final dir = await FilePicker.platform.getDirectoryPath(
+      dialogTitle: '选择脱敏诊断包导出目录',
+    );
+    if (dir == null || dir.isEmpty) return;
+    final games = await s.repo.listGames();
+    final allStats = await s.repo.stats(period: StatsPeriod.all);
+    final rawSettings = await s.settings.all();
+    final tokens =
+        await s.accounts.tokens(const ['vndb', 'bgm', 'hikarinagi', 'kun']);
+    final diag = DiagnosticsSanitizer.buildSanitizedDiagnostics(
+      gameCount: games.length,
+      sessionCount: allStats.sessionCount,
+      rawSettings: rawSettings,
+      connectedPlatforms: tokens.keys.toList(),
+      installedPluginIds: [for (final p in s.plugins.plugins) p.id],
+    );
+    final leaks = DiagnosticsSanitizer.scanForLeaks(diag);
+    if (leaks.isNotEmpty) {
+      showNotice('脱敏自检拦截潜在隐私项：${leaks.join(', ')}', error: true);
+      return;
+    }
+    final outPath =
+        '$dir${Platform.pathSeparator}kisakigals_diagnostics_${DateTime.now().millisecondsSinceEpoch}.json';
+    await File(outPath).writeAsString(diag);
+    showNotice('已导出严格脱敏诊断包：$outPath');
+  }
+
+  Future<void> _toggleMcpServer(bool enable) async {
+    final s = tryAppServices();
+    if (s == null) return;
+    try {
+      if (enable) {
+        var token = _mcpToken.trim();
+        if (token.length < 16) {
+          token = LocalReadOnlyMcpServer.generateToken();
+          await s.settings.setString(LocalReadOnlyMcpServer.kToken, token);
+        }
+        await s.mcpServer.start(port: _mcpPort, token: token);
+        await s.settings.setBool(LocalReadOnlyMcpServer.kEnabled, true);
+        if (!mounted) return;
+        setState(() {
+          _mcpEnabled = true;
+          _mcpToken = token;
+        });
+        showNotice('本机只读 MCP 已启动（127.0.0.1:${s.mcpServer.port}）');
+      } else {
+        await s.mcpServer.stop();
+        await s.settings.setBool(LocalReadOnlyMcpServer.kEnabled, false);
+        if (!mounted) return;
+        setState(() => _mcpEnabled = false);
+        showNotice('已停止本机只读 MCP 服务');
+      }
+    } catch (e) {
+      showNotice('本机 MCP 切换失败：$e', error: true);
+    }
+  }
+
+  Future<void> _rotateMcpToken() async {
+    final s = tryAppServices();
+    if (s == null) return;
+    final token = LocalReadOnlyMcpServer.generateToken();
+    await s.settings.setString(LocalReadOnlyMcpServer.kToken, token);
+    if (_mcpEnabled) {
+      await s.mcpServer.start(port: _mcpPort, token: token);
+    }
+    if (!mounted) return;
+    setState(() => _mcpToken = token);
+    showNotice('已重置 MCP 访问令牌');
   }
 }
 
@@ -3188,6 +3512,8 @@ class _PluginsAndAboutSectionState
             Expanded(
               child: Text(
                 '发现新版本 v${result.latestVersion}',
+                softWrap: true,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),

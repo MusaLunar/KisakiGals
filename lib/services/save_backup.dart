@@ -21,12 +21,18 @@ class SaveBackupEntry {
   final int fileCount;
   final int totalBytes;
   final bool auto;
+  final bool locked;
+  final String note;
+  final bool fromCloud;
   const SaveBackupEntry({
     required this.name,
     required this.time,
     required this.fileCount,
     required this.totalBytes,
     this.auto = false,
+    this.locked = false,
+    this.note = '',
+    this.fromCloud = false,
   });
 
   String get displaySize {
@@ -131,6 +137,9 @@ class SaveBackupService {
           fileCount: (m['files'] as List?)?.length ?? 0,
           totalBytes: (m['bytes'] ?? 0) as int,
           auto: m['auto'] == true,
+          locked: m['locked'] == true,
+          note: (m['note'] ?? '').toString(),
+          fromCloud: m['webdav'] == true || p.basename(e.path).startsWith('dav-'),
         ));
       } catch (_) {}
     }
@@ -138,12 +147,16 @@ class SaveBackupService {
     return out;
   }
 
-  /// 备份 [savePath] 到数据目录；返回备份名。超过 [keep] 份时删除最旧的。
+  /// 备份 [savePath] 到数据目录；返回备份名。
+  /// 自动备份裁剪时仅清理未锁定的自动备份，绝不删除手动快照或已锁定快照；
+  /// 手动备份超过 [keep] 份时仅清理未锁定快照。
   Future<String> backup(
     int gameId,
     String savePath, {
     bool auto = false,
     int keep = 10,
+    String note = '',
+    bool locked = false,
   }) async {
     final src = Directory(savePath);
     if (!src.existsSync()) throw StateError('存档目录不存在');
@@ -185,6 +198,8 @@ class SaveBackupService {
           'time': DateTime.now().toIso8601String(),
           'source': savePath,
           'auto': auto,
+          'locked': locked,
+          'note': note.trim(),
           'bytes': bytes,
           'files': files,
         }),
@@ -200,14 +215,76 @@ class SaveBackupService {
       rethrow;
     }
 
-    // 保留份数上限
+    // 保留份数上限：自动备份严格只裁剪「自动且未锁定」的旧备份，绝不删手动与锁定快照；
+    // 手动备份裁剪时同样保护已锁定快照。
     final all = list(gameId);
-    for (var i = keep; i < all.length; i++) {
+    final candidates = auto
+        ? all.where((e) => e.auto && !e.locked && !e.fromCloud).toList()
+        : all.where((e) => !e.locked).toList();
+    for (var i = keep; i < candidates.length; i++) {
       try {
-        Directory(p.join(_root(gameId), all[i].name)).deleteSync(recursive: true);
+        Directory(p.join(_root(gameId), candidates[i].name))
+            .deleteSync(recursive: true);
       } catch (_) {}
     }
     return name;
+  }
+
+  /// 更新指定快照的元数据（锁定状态 / 备注）。
+  void _updateMeta(
+    int gameId,
+    String name,
+    void Function(Map<String, dynamic> meta) mutate,
+  ) {
+    final dir = Directory(p.join(_root(gameId), name));
+    final metaFile = File(p.join(dir.path, 'backup.json'));
+    if (!metaFile.existsSync()) throw StateError('备份不存在');
+    final m = Map<String, dynamic>.from(
+        jsonDecode(metaFile.readAsStringSync()) as Map);
+    mutate(m);
+    final tmp = File('${metaFile.path}.tmp');
+    tmp.writeAsStringSync(jsonEncode(m), flush: true);
+    tmp.renameSync(metaFile.path);
+  }
+
+  void setLocked(int gameId, String name, bool locked) =>
+      _updateMeta(gameId, name, (m) => m['locked'] = locked);
+
+  void setNote(int gameId, String name, String note) =>
+      _updateMeta(gameId, name, (m) => m['note'] = note.trim());
+
+  /// 计算本机存档目录内文件的最新修改时间（不存在或空目录返回 null）。
+  static DateTime? localSaveLastModified(String savePath) {
+    final trimmed = savePath.trim();
+    if (trimmed.isEmpty) return null;
+    final dir = Directory(trimmed);
+    if (!dir.existsSync()) return null;
+    DateTime? latest;
+    try {
+      for (final e in dir.listSync(recursive: true, followLinks: false)) {
+        if (e is! File) continue;
+        final m = e.statSync().modified;
+        if (latest == null || m.isAfter(latest)) latest = m;
+      }
+    } catch (_) {}
+    return latest;
+  }
+
+  /// 检查是否存在比本机存档更新的云端快照（时间差仅作提醒，绝不静默还原）。
+  SaveBackupEntry? latestNewerCloudSnapshot(
+    int gameId,
+    String localSavePath, {
+    Duration tolerance = const Duration(seconds: 5),
+  }) {
+    final cloud = list(gameId).where((e) => e.fromCloud).toList();
+    if (cloud.isEmpty) return null;
+    final newest = cloud.first;
+    final localMtime = localSaveLastModified(localSavePath);
+    if (localMtime == null) return newest;
+    if (newest.time.isAfter(localMtime.add(tolerance))) {
+      return newest;
+    }
+    return null;
   }
 
   /// 恢复备份。[snapshot] 为 true 时先把当前存档复制一份（恢复前快照）。
@@ -216,13 +293,22 @@ class SaveBackupService {
     int gameId,
     String name, {
     bool snapshot = true,
+    String? destination,
   }) async {
     final dir = Directory(p.join(_root(gameId), name));
     final meta = File(p.join(dir.path, 'backup.json'));
     if (!meta.existsSync()) throw StateError('备份不存在');
     final m = Map<String, dynamic>.from(jsonDecode(meta.readAsStringSync()) as Map);
     final files = (m['files'] as List?) ?? [];
-    final source = '${m['source'] ?? ''}';
+    final source = m['webdav'] == true
+        ? (destination?.trim() ?? '')
+        : '${m['source'] ?? ''}';
+    if (m['webdav'] == true &&
+        (source.isEmpty ||
+            !p.isAbsolute(source) ||
+            !Directory(source).existsSync())) {
+      throw StateError('请选择本机的存档目录后再恢复云端快照');
+    }
 
     if (snapshot && source.isNotEmpty && Directory(source).existsSync()) {
       await backup(gameId, source, auto: true);

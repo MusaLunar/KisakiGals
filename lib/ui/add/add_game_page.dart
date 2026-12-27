@@ -16,6 +16,7 @@ import '../../providers.dart';
 import '../../scraping/apply.dart';
 import '../../scraping/scraped_game.dart';
 import '../../services/game_launcher.dart';
+import '../detail/game_storage_assist_dialogs.dart';
 import '../fluent/fluent_dialogs.dart';
 import '../fluent/fluent_icons.dart';
 import '../fluent/fluent_motion.dart';
@@ -24,6 +25,8 @@ import '../fluent/fluent_surfaces.dart';
 import '../fluent/fluent_theme.dart';
 import '../library/game_actions.dart';
 import '../widgets/image_picker_dialog.dart';
+import 'external_import_dialog.dart';
+import 'folder_import_dialog.dart';
 
 enum _AddMode { scrape, custom }
 
@@ -613,7 +616,12 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
       onDragExited: (_) => setState(() => _draggingOver = false),
       onDragDone: (details) {
         setState(() => _draggingOver = false);
-        _applyLocalPaths(details.files.map((f) => f.path).toList());
+        final paths = details.files.map((f) => f.path).toList();
+        if (paths.length > 1) {
+          showFolderImport(context, paths);
+          return;
+        }
+        _applyLocalPaths(paths);
       },
       child: Stack(
         children: [
@@ -639,6 +647,33 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
                   ],
                   Expanded(
                     child: Text('添加游戏', style: theme.typography.title),
+                  ),
+                  Button(
+                    onPressed: busy
+                        ? null
+                        : () => showExternalImportDialog(context, ref),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(FluentIcons.arrow_import_16_regular, size: 15),
+                        SizedBox(width: 6),
+                        Text('从外部管理器 / Steam / CSV 迁入'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Button(
+                    onPressed: busy
+                        ? null
+                        : () => showArchiveImportDialog(context, ref),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(FluentIcons.folder_zip_16_regular, size: 15),
+                        SizedBox(width: 6),
+                        Text('压缩包解压入库'),
+                      ],
+                    ),
                   ),
                   const SizedBox(width: 12),
                   FluentSegmentedControl<_AddMode>(
@@ -831,6 +866,21 @@ class _AddGamePageState extends ConsumerState<AddGamePage> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (tryAppServices() != null)
+                ListenableBuilder(
+                    listenable: tryAppServices()!.importer,
+                    builder: (context, _) {
+                      final count =
+                          tryAppServices()?.importer.pending.length ?? 0;
+                      final left = tryAppServices()?.importer.remaining ?? 0;
+                      return Button(
+                          onPressed: () => showFolderImport(context),
+                          child: Text(count > 0
+                              ? '文件夹导入（$count）'
+                              : left > 0
+                                  ? '文件夹导入 · 补全中 $left'
+                                  : '文件夹导入'));
+                    }),
               Button(
                 onPressed: _pickExe,
                 child: const Row(

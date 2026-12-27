@@ -8,6 +8,7 @@ import 'package:dio/io.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/constants.dart';
+import '../core/title_cleaner.dart';
 import '../core/utils.dart';
 import '../data/metadata_cache.dart';
 import 'rate_limiter.dart';
@@ -222,11 +223,32 @@ class MetadataFetcher {
     return hits;
   }
 
+  /// 来源 ID 或页面链接直查（KG-06）：如 `v17`、`bgm:1234`、`https://vndb.org/v17`、`RJ123456`。
+  Future<ScrapedGame?> fetchDirect(String input) async {
+    final parsed = SourceIdParser.parse(input);
+    if (parsed == null) return null;
+    final ad = adapter(parsed.source);
+    if (ad == null) return null;
+    try {
+      return await ad.fetchById(parsed.sourceId);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 跨源搜索并按身份分组（同一游戏的各源条目归为一组，摘要级合并）。
-  /// 选择列表直接展示组（一条=一个游戏，带多源徽章）。
+  /// 自动支持来源 ID / 链接直查，普通文本则先清洗噪音标注再检索。
   Future<List<ScrapeHitGroup>> searchGrouped(String kw,
       {List<String>? only}) async {
-    final hits = await searchRanked(kw, only: only);
+    final direct = await fetchDirect(kw);
+    if (direct != null) {
+      return [
+        ScrapeHitGroup(direct, [direct], 100),
+      ];
+    }
+    final cleaned = TitleCleaner.clean(kw);
+    final query = cleaned.isNotEmpty ? cleaned : kw.trim();
+    final hits = await searchRanked(query, only: only);
     final groups = <ScrapeHitGroup>[];
     for (final hit in hits) {
       ScrapeHitGroup? target;

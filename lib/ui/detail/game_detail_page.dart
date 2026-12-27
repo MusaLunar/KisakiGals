@@ -17,6 +17,7 @@ import '../../services/game_launch_service.dart';
 import '../../services/magpie_service.dart';
 import '../../services/plugin_system.dart';
 import '../../services/save_backup.dart';
+import '../../services/shortcut_service.dart';
 import '../add/scrape_search_dialog.dart';
 import '../fluent/fluent_chrome.dart';
 import '../fluent/fluent_dialogs.dart';
@@ -29,6 +30,8 @@ import '../library/game_actions.dart';
 import '../shell/tabs.dart';
 import '../widgets/save_dir_picker_dialog.dart';
 import 'edit_dialog.dart';
+import 'game_storage_assist_dialogs.dart';
+import 'launch_profile_dialog.dart';
 import 'play_path_tab.dart';
 import 'rate_dialog.dart';
 import 'save_backup_dialog.dart';
@@ -376,6 +379,17 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                               setState(() => _backupReloadEpoch++);
                             }
                           },
+                          onSessionsChanged: () {
+                            if (game.id != null) {
+                              invalidateDailyTrend(game.id!);
+                              ref.invalidate(gameProvider(game.id!));
+                            }
+                            bumpLibrary(ref);
+                            tryAppServices()?.dav.schedule();
+                            if (mounted) {
+                              setState(() => _backupReloadEpoch++);
+                            }
+                          },
                         ),
                       ),
                     ],
@@ -586,7 +600,11 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                           showEditGameDialog(context, ref, game);
                           return;
                         }
-                        GameLaunchService.launchAndTrack(game, ref);
+                        GameLaunchService.launchAndTrack(
+                          game,
+                          ref,
+                          context: context,
+                        );
                       },
                       child: Text(hasExe ? '启动游戏' : '配置启动程序'),
                     ),
@@ -704,6 +722,46 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                             _boundMagpie?.toggleScalingForActiveGame(),
                       ),
                     const CommandBarSeparator(),
+                    CommandBarButton(
+                      closeAfterClick: true,
+                      icon: const Icon(FluentIcons.settings_16_regular),
+                      label: const Text('启动参数与进程设置'),
+                      onPressed: () => showLaunchProfileDialog(context, game),
+                    ),
+                    CommandBarButton(
+                      closeAfterClick: true,
+                      icon: const Icon(FluentIcons.link_16_regular),
+                      label: const Text('创建桌面快捷方式'),
+                      onPressed: () async {
+                        try {
+                          final lnk =
+                              await ShortcutService.createDesktopShortcut(game);
+                          showNotice('已创建桌面快捷方式：$lnk');
+                        } catch (e) {
+                          showNotice('创建桌面快捷方式失败：$e', error: true);
+                        }
+                      },
+                    ),
+                    CommandBarButton(
+                      closeAfterClick: true,
+                      icon: const Icon(FluentIcons.folder_swap_16_regular),
+                      label: const Text('安全搬家 / 迁移目录'),
+                      onPressed: () => showMoveGameDialog(context, ref, game),
+                    ),
+                    CommandBarButton(
+                      closeAfterClick: true,
+                      icon: const Icon(FluentIcons.archive_16_regular),
+                      label: const Text('封存 / 恢复归档'),
+                      onPressed: () =>
+                          showArchiveGameDialog(context, ref, game),
+                    ),
+                    CommandBarButton(
+                      closeAfterClick: true,
+                      icon: const Icon(FluentIcons.window_16_regular),
+                      label: const Text('窗口辅助与手柄映射'),
+                      onPressed: () =>
+                          showWindowAndGamepadAssistDialog(context, game),
+                    ),
                     CommandBarButton(
                       closeAfterClick: false,
                       icon: const Icon(FluentIcons.search_16_regular),
@@ -1837,19 +1895,24 @@ class _SessionsAndSavesTab extends StatefulWidget {
     required this.reloadEpoch,
     required this.onEditSaveDir,
     required this.onOpenBackups,
+    required this.onSessionsChanged,
   });
 
   final Game game;
   final int reloadEpoch;
   final VoidCallback onEditSaveDir;
   final Future<void> Function() onOpenBackups;
+  final VoidCallback onSessionsChanged;
 
   @override
   State<_SessionsAndSavesTab> createState() => _SessionsAndSavesTabState();
 }
 
 class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
-  List<Map<String, dynamic>> _sessions = const [];
+  static const int _pageSize = 15;
+  List<GameSession> _sessions = const [];
+  int _totalSessions = 0;
+  int _pageIndex = 0;
   List<SaveBackupEntry> _backups = const [];
   bool _loading = false;
 
@@ -1862,8 +1925,10 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
   @override
   void didUpdateWidget(covariant _SessionsAndSavesTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.game.id != widget.game.id ||
-        oldWidget.reloadEpoch != widget.reloadEpoch) {
+    if (oldWidget.game.id != widget.game.id) {
+      _pageIndex = 0;
+      _loadData();
+    } else if (oldWidget.reloadEpoch != widget.reloadEpoch) {
       _loadData();
     }
   }
@@ -1874,16 +1939,19 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
     if (services == null || gameId == null) return;
     setState(() => _loading = true);
     try {
-      final rows = await services.db.query(
-        'game_sessions',
-        where: 'game_id = ? AND closed = 1',
-        whereArgs: [gameId],
-        orderBy: 'start_ts DESC',
-        limit: 12,
+      final total = await services.repo.sessionCountOf(gameId);
+      final maxPage = total == 0 ? 0 : (total - 1) ~/ _pageSize;
+      final clampedPage = _pageIndex.clamp(0, maxPage);
+      final rows = await services.repo.listSessions(
+        gameId,
+        limit: _pageSize,
+        offset: clampedPage * _pageSize,
       );
       final backups = SaveBackupService(services.paths.root).list(gameId);
       if (!mounted) return;
       setState(() {
+        _totalSessions = total;
+        _pageIndex = clampedPage;
         _sessions = rows;
         _backups = backups;
         _loading = false;
@@ -1901,6 +1969,297 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
     }
   }
 
+  Future<void> _showSessionEditor({GameSession? editing}) async {
+    final services = tryAppServices();
+    final gameId = widget.game.id;
+    if (services == null || gameId == null) return;
+
+    final initialStart = editing?.start ??
+        DateTime.now().subtract(const Duration(hours: 1));
+    final initialSec = editing?.seconds ?? 3600;
+    final dateCtrl = TextEditingController(text: fmtDate(initialStart));
+    final timeCtrl = TextEditingController(
+      text:
+          '${initialStart.hour.toString().padLeft(2, '0')}:${initialStart.minute.toString().padLeft(2, '0')}',
+    );
+    final hoursCtrl = TextEditingController(text: '${initialSec ~/ 3600}');
+    final minsCtrl =
+        TextEditingController(text: '${(initialSec % 3600) ~/ 60}');
+    final noteCtrl = TextEditingController(text: editing?.note ?? '');
+    String? errorText;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => ContentDialog(
+          constraints: const BoxConstraints(maxWidth: 460),
+          title: Text(editing == null ? '补录游玩时长' : '编辑游玩记录'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: InfoLabel(
+                      label: '开始日期 (YYYY-MM-DD)',
+                      child: TextBox(
+                        controller: dateCtrl,
+                        placeholder: '2026-05-01',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: InfoLabel(
+                      label: '开始时间 (HH:mm)',
+                      child: TextBox(
+                        controller: timeCtrl,
+                        placeholder: '21:30',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: InfoLabel(
+                      label: '小时',
+                      child: TextBox(
+                        controller: hoursCtrl,
+                        placeholder: '1',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: InfoLabel(
+                      label: '分钟',
+                      child: TextBox(
+                        controller: minsCtrl,
+                        placeholder: '30',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              InfoLabel(
+                label: '备注（可选）',
+                child: TextBox(
+                  controller: noteCtrl,
+                  placeholder: '例如：离线补录 / 跨天游玩',
+                  maxLines: 2,
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  errorText!,
+                  style: TextStyle(color: FluentTheme.of(ctx).dangerInk),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final datePart = DateTime.tryParse(dateCtrl.text.trim());
+                final tMatch = RegExp(r'^(\d{1,2}):(\d{1,2})$')
+                    .firstMatch(timeCtrl.text.trim());
+                final hh = int.tryParse(tMatch?.group(1) ?? '');
+                final mm = int.tryParse(tMatch?.group(2) ?? '');
+                final durH = int.tryParse(hoursCtrl.text.trim().isEmpty
+                    ? '0'
+                    : hoursCtrl.text.trim());
+                final durM = int.tryParse(minsCtrl.text.trim().isEmpty
+                    ? '0'
+                    : minsCtrl.text.trim());
+                if (datePart == null ||
+                    hh == null ||
+                    mm == null ||
+                    hh < 0 ||
+                    hh > 23 ||
+                    mm < 0 ||
+                    mm > 59) {
+                  setDialogState(() => errorText = '请输入有效的日期（YYYY-MM-DD）与时间（HH:mm）');
+                  return;
+                }
+                if (durH == null ||
+                    durM == null ||
+                    durH < 0 ||
+                    durM < 0 ||
+                    (durH == 0 && durM == 0)) {
+                  setDialogState(() => errorText = '游玩时长必须大于 0 分钟');
+                  return;
+                }
+                final sec = durH * 3600 + durM * 60;
+                final start = DateTime(
+                  datePart.year,
+                  datePart.month,
+                  datePart.day,
+                  hh,
+                  mm,
+                );
+                final end = start.add(Duration(seconds: sec));
+                if (editing == null) {
+                  await services.repo.addSession(GameSession(
+                    gameId: gameId,
+                    start: start,
+                    end: end,
+                    seconds: sec,
+                    closed: true,
+                    sessionUid:
+                        'm_${DateTime.now().microsecondsSinceEpoch}_${start.millisecondsSinceEpoch}',
+                    note: noteCtrl.text.trim(),
+                    manual: true,
+                  ));
+                } else {
+                  await services.repo.updateSession(GameSession(
+                    id: editing.id,
+                    gameId: gameId,
+                    start: start,
+                    end: end,
+                    seconds: sec,
+                    closed: true,
+                    sessionUid: editing.sessionUid,
+                    note: noteCtrl.text.trim(),
+                    manual: true,
+                  ));
+                }
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    dateCtrl.dispose();
+    timeCtrl.dispose();
+    hoursCtrl.dispose();
+    minsCtrl.dispose();
+    noteCtrl.dispose();
+    if (saved == true && mounted) {
+      showNotice(editing == null ? '已补录游玩时长' : '已更新游玩记录');
+      widget.onSessionsChanged();
+      await _loadData();
+    }
+  }
+
+  Future<void> _showAdjustTotalDialog() async {
+    final services = tryAppServices();
+    final gameId = widget.game.id;
+    if (services == null || gameId == null) return;
+    final current = widget.game.totalSeconds;
+    final hoursCtrl = TextEditingController(text: '${current ~/ 3600}');
+    final minsCtrl = TextEditingController(text: '${(current % 3600) ~/ 60}');
+    String? errorText;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => ContentDialog(
+          constraints: const BoxConstraints(maxWidth: 420),
+          title: const Text('修正累计总时长'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '直接修正作品的累计总时长（会保留已有会话明细并调整历史差值）。',
+                style: FluentTheme.of(ctx).typography.caption,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: InfoLabel(
+                      label: '总小时',
+                      child: TextBox(controller: hoursCtrl),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: InfoLabel(
+                      label: '分钟',
+                      child: TextBox(controller: minsCtrl),
+                    ),
+                  ),
+                ],
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorText!,
+                  style: TextStyle(color: FluentTheme.of(ctx).dangerInk),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final h = int.tryParse(
+                    hoursCtrl.text.trim().isEmpty ? '0' : hoursCtrl.text.trim());
+                final m = int.tryParse(
+                    minsCtrl.text.trim().isEmpty ? '0' : minsCtrl.text.trim());
+                if (h == null || m == null || h < 0 || m < 0) {
+                  setDialogState(() => errorText = '请输入非负整数时长');
+                  return;
+                }
+                await services.repo.setManualTotalSeconds(
+                  gameId,
+                  h * 3600 + m * 60,
+                );
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+    hoursCtrl.dispose();
+    minsCtrl.dispose();
+    if (saved == true && mounted) {
+      showNotice('已修正累计游玩时长');
+      widget.onSessionsChanged();
+      await _loadData();
+    }
+  }
+
+  Future<void> _deleteSession(GameSession s) async {
+    final services = tryAppServices();
+    if (services == null || s.id == null) return;
+    final ok = await showFluentConfirmDialog(
+      context,
+      title: '删除游玩记录',
+      content:
+          '将删除 ${fmtDateTime(s.start)}（${fmtDuration(s.seconds)}）的游玩记录，并同步扣减累计时长与每日统计。确定继续？',
+      confirmLabel: '删除',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await services.repo.deleteSession(s.id!);
+    if (!mounted) return;
+    showNotice('已删除游玩记录');
+    widget.onSessionsChanged();
+    await _loadData();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
@@ -1914,10 +2273,16 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
     final saveDirConfigured = g.savePath.trim().isNotEmpty;
     final saveDirMissing =
         saveDirConfigured && !Directory(g.savePath).existsSync();
+    final totalPages =
+        _totalSessions == 0 ? 1 : ((_totalSessions - 1) ~/ _pageSize) + 1;
 
     final kpis = [
       ('累计游玩', durationValue, FluentIcons.clock_16_regular),
-      ('游玩次数', '${g.sessionCount} 次', FluentIcons.play_16_regular),
+      (
+        '游玩次数',
+        '${_totalSessions > 0 ? _totalSessions : g.sessionCount} 次',
+        FluentIcons.play_16_regular,
+      ),
       (
         '首次游玩',
         g.firstPlayedAt != null ? fmtDate(g.firstPlayedAt!) : '尚未开始',
@@ -2107,20 +2472,43 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(FluentIcons.history_16_regular, size: 16, color: accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('最近游玩', style: theme.typography.bodyStrong),
-                  ),
-                  if (_sessions.length >= 12)
-                    Text(
-                      '显示最近 12 条',
-                      style: theme.typography.caption?.copyWith(
-                        color: theme.textTertiary,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        FluentIcons.history_16_regular,
+                        size: 16,
+                        color: accent,
                       ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '游玩记录（共 $_totalSessions 条）',
+                        style: theme.typography.bodyStrong,
+                      ),
+                    ],
+                  ),
+                  Button(
+                    key: const ValueKey('detail_add_session_btn'),
+                    onPressed: () => _showSessionEditor(),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(FluentIcons.add_16_regular, size: 14),
+                        SizedBox(width: 4),
+                        Text('补录时长'),
+                      ],
                     ),
+                  ),
+                  Button(
+                    key: const ValueKey('detail_adjust_total_btn'),
+                    onPressed: _showAdjustTotalDialog,
+                    child: const Text('修正总时长'),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -2131,17 +2519,18 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
                 )
               else if (_sessions.isEmpty)
                 Text(
-                  '暂无游玩记录',
+                  '暂无游玩记录，可点击「补录时长」手动添加',
                   style: theme.typography.caption?.copyWith(
                     color: theme.textSecondary,
                   ),
                 )
-              else
+              else ...[
                 Column(
-                  children: _sessions.map((row) {
-                    final ts =
-                        DateTime.tryParse(row['start_ts'] as String? ?? '');
-                    final sec = (row['seconds'] as num?)?.toInt() ?? 0;
+                  children: _sessions.map((s) {
+                    final crossDay = fmtDate(s.start) != fmtDate(s.end);
+                    final timeLabel = crossDay
+                        ? '${fmtDateTime(s.start)} → ${fmtDateTime(s.end)}'
+                        : fmtDateTime(s.start);
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       child: Row(
@@ -2153,21 +2542,74 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              ts != null ? fmtDateTime(ts) : '-',
-                              style: theme.typography.body?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        timeLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.typography.body?.copyWith(
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (s.manual) ...[
+                                      const SizedBox(width: 6),
+                                      FluentBadge(
+                                        text: '手动',
+                                        foreground: accent,
+                                        background: theme.accentTint,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                if (s.note.isNotEmpty)
+                                  Text(
+                                    s.note,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.typography.caption?.copyWith(
+                                      color: theme.textSecondary,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
-                            fmtDuration(sec),
+                            fmtDuration(s.seconds),
                             style: theme.typography.bodyStrong?.copyWith(
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: '编辑记录',
+                            child: IconButton(
+                              icon: const Icon(
+                                FluentIcons.edit_16_regular,
+                                size: 14,
+                              ),
+                              onPressed: () => _showSessionEditor(editing: s),
+                            ),
+                          ),
+                          Tooltip(
+                            message: '删除记录',
+                            child: IconButton(
+                              icon: Icon(
+                                FluentIcons.delete_16_regular,
+                                size: 14,
+                                color: theme.dangerInk,
+                              ),
+                              onPressed: () => _deleteSession(s),
                             ),
                           ),
                         ],
@@ -2175,6 +2617,41 @@ class _SessionsAndSavesTabState extends State<_SessionsAndSavesTab> {
                     );
                   }).toList(),
                 ),
+                if (totalPages > 1) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        '第 ${_pageIndex + 1} / $totalPages 页',
+                        style: theme.typography.caption?.copyWith(
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Button(
+                        onPressed: _pageIndex > 0
+                            ? () {
+                                _pageIndex--;
+                                _loadData();
+                              }
+                            : null,
+                        child: const Text('上一页'),
+                      ),
+                      const SizedBox(width: 6),
+                      Button(
+                        onPressed: _pageIndex + 1 < totalPages
+                            ? () {
+                                _pageIndex++;
+                                _loadData();
+                              }
+                            : null,
+                        child: const Text('下一页'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
             ],
           ),
         ),

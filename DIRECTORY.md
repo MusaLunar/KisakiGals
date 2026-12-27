@@ -1,4 +1,4 @@
-# 📁 KisakiGals 项目目录与架构规范手册 (Directory & Architecture · v1.2.1)
+# 📁 KisakiGals 项目目录与架构规范手册 (Directory & Architecture · 1.3.0-early-access.1)
 
 本文档系统性地梳理了 **KisakiGals** 的工程目录拓扑、分层架构模式、代码职责划分与协作规范，方便开发者与维护者快速定位模块与扩展功能。
 
@@ -9,7 +9,7 @@
 ```text
 KisakiGals/
 ├── lib/                                 # 核心业务源码 (Flutter Windows + Fluent 2 + Riverpod)
-│   ├── core/                            # 基础设施层：常量 (AppInfo v1.2.1)、路径配置、媒体路径解析、工具函数
+│   ├── core/                            # 基础设施层：常量 (AppInfo 1.3.0-early-access.1)、路径配置、标题清洗与字段来源策略、工具函数
 │   ├── data/                            # 数据访问层：SQLite 数据库、Repository、LibraryCache、实体模型、设置存储
 │   ├── scraping/                        # 元数据抓取层：VNDB、Bangumi、TouchGal、Kun 等多源适配器与标签本地化
 │   ├── services/                        # 领域服务层：进程监听、时长统计、截图、自动备份、插件系统与市场、OAuth、AI
@@ -58,7 +58,7 @@ KisakiGals/
 │
 ├── backups/                             # [Git 忽略] 本地快照备份目录
 ├── build/                               # [Git 忽略] Flutter 与 CMake 编译生成目录
-├── dist/                                # [Git 忽略] 宿主客户端 Release 打包输出目录 (v1.2.1 便携版与安装包)
+├── dist/                                # [Git 忽略] 宿主客户端 Release 打包输出目录 (1.3.0-early-access.1 便携版与安装包)
 │
 ├── CHANGELOG.md                         # 详细版本演进与更新日志
 ├── DIRECTORY.md                         # 本目录与架构规范手册
@@ -76,7 +76,7 @@ KisakiGals/
 KisakiGals 遵循 **分层解耦、单向数据流与服务容器化** 的架构原则：
 
 ### 2.1 基础设施层 (`lib/core/`)
-- [`constants.dart`](lib/core/constants.dart)：业务常量与版本标识（`AppInfo.version = '1.2.1'`、`PlayStatus`、`GameSort`、`KisakiSources` 等）。
+- [`constants.dart`](lib/core/constants.dart)：业务常量与版本标识（`AppInfo.version = '1.3.0-early-access.1'`、`PlayStatus`、`GameSort`、`KisakiSources` 等）。
 - [`paths.dart`](lib/core/paths.dart) & [`media_paths.dart`](lib/core/media_paths.dart)：应用本地存储根目录、数据库路径、封面与游玩路径截图缓存目录解析。
 - [`utils.dart`](lib/core/utils.dart)：格式化工具、时长换算、繁简折算与模糊字符串匹配、评分归一化。
 

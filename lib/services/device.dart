@@ -133,19 +133,25 @@ class PathRelocator {
   }
 
   /// 重定位所有「可执行文件已不存在」的游戏。返回结果供 UI 提示。
-  Future<RelocateResult> relocateMissing() async {
+  Future<RelocateResult> relocateMissing(
+      {List<String> monitored = const []}) async {
     final store = repo;
     final games = store is GameLocationStore
         ? await store.gamesForRelocation()
         : await store.allGames();
     if (games.isEmpty) return const RelocateResult([], []);
-    final rootsList = await roots();
+    bool watched(String path) =>
+        monitored.any((root) => p.equals(path, root) || p.isWithin(root, path));
+    final rootsList = (await roots()).where((path) => !watched(path)).toList();
     final changes = await _scanLocations(games, rootsList);
     final relocated = <String>[];
     final missing = <String>[];
 
     for (final (index, found) in changes) {
       final g = games[index];
+      if (watched(g.directory) || (found != null && watched(found.$1))) {
+        continue;
+      }
       if (found == null) {
         missing.add(g.displayName);
         continue;

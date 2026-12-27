@@ -70,6 +70,8 @@ class _SaveBackupDialog extends StatefulWidget {
 
 class _SaveBackupDialogState extends State<_SaveBackupDialog> {
   late String _savePath = widget.game.savePath;
+  final TextEditingController _noteCtrl = TextEditingController();
+  bool _lockNewBackup = false;
   List<SaveBackupEntry> _entries = const [];
   bool _busy = false;
   bool _dirExists = false;
@@ -80,6 +82,12 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
   void initState() {
     super.initState();
     _reload();
+  }
+
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    super.dispose();
   }
 
   SaveBackupService _store() =>
@@ -192,7 +200,16 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
     try {
       final keep = await _keepLimit();
       if (!mounted) return;
-      final name = await _store().backup(gameId, _savePath, keep: keep);
+      final name = await _store().backup(
+        gameId,
+        _savePath,
+        keep: keep,
+        note: _noteCtrl.text.trim(),
+        locked: _lockNewBackup,
+      );
+      _noteCtrl.clear();
+      _lockNewBackup = false;
+      if (widget.backupService == null) AppServices.I.dav.schedule();
       if (!mounted) return;
       _reload();
       _setStatus('备份完成：$name');
@@ -210,6 +227,13 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
     if (_busy) return;
     final gameId = widget.game.id;
     if (gameId == null) return;
+    if (e.name.startsWith('dav-') &&
+        (_savePath.isEmpty ||
+            !Directory(_savePath).existsSync() ||
+            widget.game.savePath != _savePath)) {
+      _setStatus('请先选择并保存本机存档目录，再恢复云端快照', error: true);
+      return;
+    }
     if (_running()) {
       const msg = '该游戏正在运行中，请先退出游戏后再恢复存档';
       _setStatus(msg, error: true);
@@ -238,7 +262,8 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
       _statusError = false;
     });
     try {
-      final (done, total) = await _store().restore(gameId, e.name);
+      final (done, total) =
+          await _store().restore(gameId, e.name, destination: _savePath);
       if (!mounted) return;
       _reload();
       _setStatus('已恢复 $done / $total 个文件');
@@ -252,10 +277,69 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
     }
   }
 
+  Future<void> _toggleLock(SaveBackupEntry e) async {
+    if (_busy) return;
+    final gameId = widget.game.id;
+    if (gameId == null) return;
+    try {
+      _store().setLocked(gameId, e.name, !e.locked);
+      if (widget.backupService == null) AppServices.I.dav.schedule();
+      _reload();
+      _setStatus(!e.locked ? '已锁定快照：${e.name}（不会自动清理）' : '已取消锁定：${e.name}');
+    } catch (err) {
+      _setStatus('更新锁定状态失败：$err', error: true);
+    }
+  }
+
+  Future<void> _editNote(SaveBackupEntry e) async {
+    if (_busy) return;
+    final gameId = widget.game.id;
+    if (gameId == null) return;
+    final ctrl = TextEditingController(text: e.note);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => ContentDialog(
+        constraints: const BoxConstraints(maxWidth: 420),
+        title: Text('编辑快照备注 — ${e.name}'),
+        content: TextBox(
+          controller: ctrl,
+          placeholder: '例如：真结局分歧点前 / 全 CG 通关存档',
+          maxLines: 2,
+        ),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    final newNote = ctrl.text.trim();
+    ctrl.dispose();
+    if (saved != true || !mounted) return;
+    try {
+      _store().setNote(gameId, e.name, newNote);
+      if (widget.backupService == null) AppServices.I.dav.schedule();
+      _reload();
+      _setStatus('已更新快照备注');
+    } catch (err) {
+      _setStatus('更新备注失败：$err', error: true);
+    }
+  }
+
   Future<void> _delete(SaveBackupEntry e) async {
     if (_busy) return;
     final gameId = widget.game.id;
     if (gameId == null) return;
+    if (e.locked) {
+      _setStatus('该快照已锁定，请先解锁后再删除', error: true);
+      showNotice('已锁定的快照受保护，请先解锁', error: true);
+      return;
+    }
     final ok = await showFluentConfirmDialog(
       context,
       title: '删除备份',
@@ -376,6 +460,22 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
               const SizedBox(height: 12),
               Row(
                 children: [
+                  Expanded(
+                    child: TextBox(
+                      controller: _noteCtrl,
+                      enabled: !_busy,
+                      placeholder: '可选备注（例如：线路分歧前 / 通关存档）',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Checkbox(
+                    checked: _lockNewBackup,
+                    onChanged: _busy
+                        ? null
+                        : (v) => setState(() => _lockNewBackup = v ?? false),
+                    content: const Text('锁定'),
+                  ),
+                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: canBackup ? _createBackup : null,
                     child: const Row(
@@ -387,26 +487,32 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
                       ],
                     ),
                   ),
-                  if (_busy) ...[
-                    const SizedBox(width: 12),
-                    const FluentArchivalLoader(size: 16, strokeWidth: 2),
-                  ],
-                  if (_status.isNotEmpty) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _status,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.caption?.copyWith(
-                          color:
-                              _statusError ? dangerColor : theme.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
+              if (_busy || _status.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (_busy) ...[
+                      const FluentArchivalLoader(size: 16, strokeWidth: 2),
+                      const SizedBox(width: 10),
+                    ],
+                    if (_status.isNotEmpty)
+                      Expanded(
+                        child: Text(
+                          _status,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.caption?.copyWith(
+                            color: _statusError
+                                ? dangerColor
+                                : theme.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               const Divider(),
               const SizedBox(height: 12),
@@ -453,16 +559,46 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
                                                   theme.typography.bodyStrong,
                                             ),
                                           ),
+                                          if (e.fromCloud) ...[
+                                            const SizedBox(width: 6),
+                                            FluentBadge(
+                                              text: '云端',
+                                              foreground: accent,
+                                              background: theme.accentTint,
+                                            ),
+                                          ],
                                           if (e.auto) ...[
-                                            const SizedBox(width: 8),
+                                            const SizedBox(width: 6),
                                             FluentBadge(
                                               text: '自动',
                                               foreground: accent,
                                               background: theme.accentTint,
                                             ),
                                           ],
+                                          if (e.locked) ...[
+                                            const SizedBox(width: 6),
+                                            FluentBadge(
+                                              icon: FluentIcons
+                                                  .lock_closed_16_regular,
+                                              text: '已锁定',
+                                              foreground: accent,
+                                              background: theme.accentTint,
+                                            ),
+                                          ],
                                         ],
                                       ),
+                                      if (e.note.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          e.note,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.typography.caption
+                                              ?.copyWith(
+                                            color: theme.textPrimary,
+                                          ),
+                                        ),
+                                      ],
                                       const SizedBox(height: 3),
                                       FluentMetaRow(
                                         items: [
@@ -475,7 +611,33 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 6),
+                                Tooltip(
+                                  message: e.locked ? '取消锁定' : '锁定快照（防自动清理）',
+                                  child: IconButton(
+                                    icon: Icon(
+                                      e.locked
+                                          ? FluentIcons.lock_closed_16_filled
+                                          : FluentIcons.lock_open_16_regular,
+                                      size: 15,
+                                      color: e.locked ? accent : null,
+                                    ),
+                                    onPressed:
+                                        _busy ? null : () => _toggleLock(e),
+                                  ),
+                                ),
+                                Tooltip(
+                                  message: '编辑备注',
+                                  child: IconButton(
+                                    icon: const Icon(
+                                      FluentIcons.edit_16_regular,
+                                      size: 15,
+                                    ),
+                                    onPressed:
+                                        _busy ? null : () => _editNote(e),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
                                 Button(
                                   onPressed: _busy ? null : () => _restore(e),
                                   child: const Row(
@@ -488,22 +650,28 @@ class _SaveBackupDialogState extends State<_SaveBackupDialog> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 6),
                                 Button(
-                                  onPressed: _busy ? null : () => _delete(e),
+                                  onPressed: (_busy || e.locked)
+                                      ? null
+                                      : () => _delete(e),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
                                         FluentIcons.delete_20_regular,
                                         size: 15,
-                                        color: _busy ? null : dangerColor,
+                                        color: (_busy || e.locked)
+                                            ? null
+                                            : dangerColor,
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
                                         '删除',
                                         style: TextStyle(
-                                          color: _busy ? null : dangerColor,
+                                          color: (_busy || e.locked)
+                                              ? null
+                                              : dangerColor,
                                         ),
                                       ),
                                     ],

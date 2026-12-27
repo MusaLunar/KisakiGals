@@ -175,6 +175,7 @@ void main() {
     // Narrow window switches to sticky pill nav without overflow
     await tester.binding.setSurfaceSize(const Size(720, 800));
     await tester.pump();
+    expect(find.text('${AppInfo.name} v${AppInfo.version}'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings_nav_1')));
     await tester.pump();
@@ -303,6 +304,7 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey('settings_import_plugin_zip_btn')),
         findsOneWidget);
+    expect(find.text('${AppInfo.name} v${AppInfo.version}'), findsOneWidget);
     expect(find.text('检查更新'), findsWidgets);
 
     // Open Plugin Marketplace dialog and verify curated plugins load safely offline

@@ -44,15 +44,27 @@ class GithubUpdateChecker {
   static const _latestReleaseUrl =
       'https://api.github.com/repos/$_owner/$_repo/releases/latest';
   static const _releasesListUrl =
-      'https://api.github.com/repos/$_owner/$_repo/releases?per_page=5';
+      'https://api.github.com/repos/$_owner/$_repo/releases?per_page=30';
   static const _tagsListUrl =
-      'https://api.github.com/repos/$_owner/$_repo/tags?per_page=5';
+      'https://api.github.com/repos/$_owner/$_repo/tags?per_page=30';
+
+  /// 仅接受正式应用语义化版本 Tag（如 `1.3.0-early-access.1`、`v1.2.1`），
+  /// 排除 `plugins-v1` 等非应用/插件发布标签。
+  static final RegExp _appSemVerPattern = RegExp(
+    r'^[vV]?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$',
+  );
+  static final RegExp _digitsOnly = RegExp(r'^\d+$');
 
   final String? proxy;
+  final Dio Function({required bool useProxy})? _dioBuilder;
 
-  GithubUpdateChecker({this.proxy});
+  GithubUpdateChecker({
+    this.proxy,
+    Dio Function({required bool useProxy})? dioBuilder,
+  }) : _dioBuilder = dioBuilder;
 
   Dio _buildDio({required bool useProxy}) {
+    if (_dioBuilder != null) return _dioBuilder(useProxy: useProxy);
     final dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 15),
@@ -96,80 +108,127 @@ class GithubUpdateChecker {
 
   Future<UpdateCheckResult> _checkWithDio(
       Dio dio, String currentVersion) async {
+    final includePreReleases = isPreRelease(currentVersion);
     try {
-      // 1. 优先请求 /releases/latest（正式版）
-      final r = await dio.get(_latestReleaseUrl);
-      if (r.statusCode == 200 && r.data is Map) {
-        return _parseReleaseMap(
-            Map<String, dynamic>.from(r.data as Map), currentVersion);
-      }
-
-      // 2. 若仓库仅发布了 Pre-release 或尚未标记 latest，回退查询 /releases 列表首项
-      if (r.statusCode == 404) {
+      if (includePreReleases) {
+        // 预发布通道客户端（如 1.3.0-early-access.1）：
+        // /releases/latest 仅返回稳定版，因此直接拉取 Release 列表并同时兼容后续预发布与更新的正式版，
+        // 同时过滤草稿、插件/非应用 Tag，且不将旧稳定版视为更新。
         final listResp = await dio.get(_releasesListUrl);
-        if (listResp.statusCode == 200 &&
-            listResp.data is List &&
-            (listResp.data as List).isNotEmpty) {
-          final first = (listResp.data as List).first;
-          if (first is Map) {
-            return _parseReleaseMap(
-                Map<String, dynamic>.from(first), currentVersion);
+        if (listResp.statusCode == 200 && listResp.data is List) {
+          final best = selectBestRelease(
+            listResp.data as List,
+            includePreReleases: true,
+          );
+          if (best != null) {
+            return _parseReleaseMap(best, currentVersion);
           }
-        }
-
-        // 3. 若尚未创建 Release，回退查询 Git Tags
-        final tagResp = await dio.get(_tagsListUrl);
-        if (tagResp.statusCode == 200 && tagResp.data is List) {
-          final tags = tagResp.data as List;
-          if (tags.isEmpty) {
-            return UpdateCheckResult(
-              ok: true,
-              hasUpdate: false,
-              currentVersion: currentVersion,
-              latestVersion: currentVersion,
-              htmlUrl: '${AppInfo.repository}/releases',
-              message: '当前已是最新版本 v$currentVersion',
-            );
-          }
-          final firstTag = Map<String, dynamic>.from(tags.first as Map);
-          final tagName = cleanVersion('${firstTag['name'] ?? ''}');
-          final hasNew = compareVersions(tagName, currentVersion) > 0;
-          return UpdateCheckResult(
-            ok: true,
-            hasUpdate: hasNew,
-            currentVersion: currentVersion,
-            latestVersion: tagName.isEmpty ? currentVersion : tagName,
-            releaseTitle: 'v$tagName',
-            htmlUrl: '${AppInfo.repository}/releases',
-            message: hasNew
-                ? '发现新版本 v$tagName（当前 v$currentVersion）'
-                : '当前已是最新版本 v$currentVersion',
+          return await _checkTagsFallback(
+            dio,
+            currentVersion,
+            includePreReleases: true,
           );
         }
+        if (listResp.statusCode == 404) {
+          return await _checkTagsFallback(
+            dio,
+            currentVersion,
+            includePreReleases: true,
+          );
+        }
+        return _httpErrorResult(currentVersion, listResp.statusCode);
       }
 
-      if (r.statusCode == 403 || r.statusCode == 429) {
-        return UpdateCheckResult(
-          ok: false,
-          hasUpdate: false,
-          currentVersion: currentVersion,
-          latestVersion: currentVersion,
-          htmlUrl: '${AppInfo.repository}/releases',
-          message: 'GitHub API 请求受限（HTTP ${r.statusCode}），请稍后再试',
+      // 稳定通道客户端：优先查询 /releases/latest，绝不推送预发布或草稿版本。
+      final r = await dio.get(_latestReleaseUrl);
+      if (r.statusCode == 200 && r.data is Map) {
+        final m = Map<String, dynamic>.from(r.data as Map);
+        if (isEligibleRelease(m, includePreReleases: false)) {
+          return _parseReleaseMap(m, currentVersion);
+        }
+      }
+
+      // 若 /releases/latest 为 404 或指向了非应用 Tag，从 /releases 列表筛选最高稳定应用版本。
+      if (r.statusCode == 404 || r.statusCode == 200) {
+        final listResp = await dio.get(_releasesListUrl);
+        if (listResp.statusCode == 200 && listResp.data is List) {
+          final best = selectBestRelease(
+            listResp.data as List,
+            includePreReleases: false,
+          );
+          if (best != null) {
+            return _parseReleaseMap(best, currentVersion);
+          }
+        }
+        return await _checkTagsFallback(
+          dio,
+          currentVersion,
+          includePreReleases: false,
         );
       }
 
+      return _httpErrorResult(currentVersion, r.statusCode);
+    } finally {
+      dio.close(force: true);
+    }
+  }
+
+  Future<UpdateCheckResult> _checkTagsFallback(
+    Dio dio,
+    String currentVersion, {
+    required bool includePreReleases,
+  }) async {
+    final tagResp = await dio.get(_tagsListUrl);
+    if (tagResp.statusCode == 200 && tagResp.data is List) {
+      final bestTag = selectBestTag(
+        tagResp.data as List,
+        includePreReleases: includePreReleases,
+      );
+      if (bestTag == null || bestTag.isEmpty) {
+        return UpdateCheckResult(
+          ok: true,
+          hasUpdate: false,
+          currentVersion: currentVersion,
+          latestVersion: cleanVersion(currentVersion),
+          htmlUrl: '${AppInfo.repository}/releases',
+          message: '当前已是最新版本 v$currentVersion',
+        );
+      }
+      final hasNew = compareVersions(bestTag, currentVersion) > 0;
+      return UpdateCheckResult(
+        ok: true,
+        hasUpdate: hasNew,
+        currentVersion: currentVersion,
+        latestVersion: bestTag,
+        releaseTitle: 'v$bestTag',
+        htmlUrl: '${AppInfo.repository}/releases',
+        message: hasNew
+            ? '发现新版本 v$bestTag（当前 v$currentVersion）'
+            : '当前已是最新版本 v$currentVersion',
+      );
+    }
+    return _httpErrorResult(currentVersion, tagResp.statusCode);
+  }
+
+  UpdateCheckResult _httpErrorResult(String currentVersion, int? statusCode) {
+    if (statusCode == 403 || statusCode == 429) {
       return UpdateCheckResult(
         ok: false,
         hasUpdate: false,
         currentVersion: currentVersion,
         latestVersion: currentVersion,
         htmlUrl: '${AppInfo.repository}/releases',
-        message: '检查更新失败（HTTP ${r.statusCode}）',
+        message: 'GitHub API 请求受限（HTTP $statusCode），请稍后再试',
       );
-    } finally {
-      dio.close(force: true);
     }
+    return UpdateCheckResult(
+      ok: false,
+      hasUpdate: false,
+      currentVersion: currentVersion,
+      latestVersion: currentVersion,
+      htmlUrl: '${AppInfo.repository}/releases',
+      message: '检查更新失败（HTTP $statusCode）',
+    );
   }
 
   UpdateCheckResult _parseReleaseMap(
@@ -258,21 +317,93 @@ class GithubUpdateChecker {
     return s.trim();
   }
 
-  /// 比较两个语义化版本号：
+  /// 判断原始 Tag 是否为合法的 KisakiGals 应用语义化版本。
+  static bool isValidAppVersionTag(String raw) =>
+      _appSemVerPattern.hasMatch(raw.trim());
+
+  /// 判断版本字符串是否属于预发布版本（含 `-<prerelease>` 标识）。
+  static bool isPreRelease(String raw) {
+    final cleaned = cleanVersion(raw);
+    final dash = cleaned.indexOf('-');
+    return dash > 0 && dash < cleaned.length - 1;
+  }
+
+  /// 判断单条 GitHub Release 是否符合当前通道的更新候选条件。
+  static bool isEligibleRelease(
+    Map<String, dynamic> m, {
+    required bool includePreReleases,
+  }) {
+    if (m['draft'] == true) return false;
+    final rawTag = (m['tag_name'] ?? '').toString().trim();
+    if (!isValidAppVersionTag(rawTag)) return false;
+    final taggedPre = m['prerelease'] == true || isPreRelease(rawTag);
+    if (!includePreReleases && taggedPre) return false;
+    return true;
+  }
+
+  /// 从 GitHub Releases 列表中筛选出符合通道条件的最高版本 Release。
+  static Map<String, dynamic>? selectBestRelease(
+    List<dynamic> releases, {
+    required bool includePreReleases,
+  }) {
+    Map<String, dynamic>? best;
+    String? bestVersion;
+    for (final item in releases) {
+      if (item is! Map) continue;
+      final m = Map<String, dynamic>.from(item);
+      if (!isEligibleRelease(m, includePreReleases: includePreReleases)) {
+        continue;
+      }
+      final ver = cleanVersion((m['tag_name'] ?? '').toString());
+      if (best == null || compareVersions(ver, bestVersion!) > 0) {
+        best = m;
+        bestVersion = ver;
+      }
+    }
+    return best;
+  }
+
+  /// 从 Git Tags 列表中筛选出符合通道条件的最高应用版本。
+  static String? selectBestTag(
+    List<dynamic> tags, {
+    required bool includePreReleases,
+  }) {
+    String? best;
+    for (final item in tags) {
+      if (item is! Map) continue;
+      final rawName = (item['name'] ?? '').toString().trim();
+      if (!isValidAppVersionTag(rawName)) continue;
+      if (!includePreReleases && isPreRelease(rawName)) continue;
+      final ver = cleanVersion(rawName);
+      if (best == null || compareVersions(ver, best) > 0) {
+        best = ver;
+      }
+    }
+    return best;
+  }
+
+  /// 按 SemVer 2.0.0 标识符规则比较两个语义化版本号：
   /// `> 0` 表示 `a > b`；`== 0` 表示相等；`< 0` 表示 `a < b`。
-  /// 正式版高于同主次修订号的预发布版（如 `1.1.0 > 1.1.0-beta`）。
+  ///
+  /// - 忽略前缀 `v`/`V` 与构建元数据 `+...`（如 `+6`）；
+  /// - 同主次修订号时正式版高于预发布版（`1.3.0 > 1.3.0-early-access.1`）；
+  /// - 预发布后缀按 `.` 拆分逐标识符比较：纯数字按数值比较（`.10 > .2`），
+  ///   数字标识符优先级低于非数字标识符，前缀相同时标识符更多者更高。
   static int compareVersions(String a, String b) {
     final ca = cleanVersion(a);
     final cb = cleanVersion(b);
     if (ca == cb) return 0;
 
-    final aParts = ca.split('-');
-    final bParts = cb.split('-');
-    final aNums = aParts.first
+    final aDash = ca.indexOf('-');
+    final bDash = cb.indexOf('-');
+    final aCore = aDash >= 0 ? ca.substring(0, aDash) : ca;
+    final bCore = bDash >= 0 ? cb.substring(0, bDash) : cb;
+
+    final aNums = aCore
         .split('.')
         .map((s) => int.tryParse(s.replaceAll(RegExp(r'\D'), '')) ?? 0)
         .toList();
-    final bNums = bParts.first
+    final bNums = bCore
         .split('.')
         .map((s) => int.tryParse(s.replaceAll(RegExp(r'\D'), '')) ?? 0)
         .toList();
@@ -284,11 +415,34 @@ class GithubUpdateChecker {
       if (na != nb) return na.compareTo(nb);
     }
 
-    // 数字段完全相同时：无后缀（正式版） > 带预发布后缀（如 -beta / -alpha）
-    final aPre = aParts.length > 1 ? aParts.sublist(1).join('-') : '';
-    final bPre = bParts.length > 1 ? bParts.sublist(1).join('-') : '';
+    final aPre = aDash >= 0 ? ca.substring(aDash + 1) : '';
+    final bPre = bDash >= 0 ? cb.substring(bDash + 1) : '';
+    if (aPre.isEmpty && bPre.isEmpty) return 0;
     if (aPre.isEmpty && bPre.isNotEmpty) return 1;
     if (aPre.isNotEmpty && bPre.isEmpty) return -1;
-    return aPre.compareTo(bPre);
+
+    final aIds = aPre.split('.');
+    final bIds = bPre.split('.');
+    final minIds = aIds.length < bIds.length ? aIds.length : bIds.length;
+    for (var i = 0; i < minIds; i++) {
+      final ai = aIds[i];
+      final bi = bIds[i];
+      if (ai == bi) continue;
+
+      final aIsNum = _digitsOnly.hasMatch(ai);
+      final bIsNum = _digitsOnly.hasMatch(bi);
+      if (aIsNum && bIsNum) {
+        final cmp = BigInt.parse(ai).compareTo(BigInt.parse(bi));
+        if (cmp != 0) return cmp;
+      } else if (aIsNum && !bIsNum) {
+        return -1;
+      } else if (!aIsNum && bIsNum) {
+        return 1;
+      } else {
+        final cmp = ai.compareTo(bi);
+        if (cmp != 0) return cmp;
+      }
+    }
+    return aIds.length.compareTo(bIds.length);
   }
 }

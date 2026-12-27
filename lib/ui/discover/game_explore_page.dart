@@ -12,6 +12,7 @@ import '../../data/models.dart';
 import '../../providers.dart';
 import '../../scraping/apply.dart';
 import '../../scraping/scraped_game.dart';
+import '../../services/character_wall_service.dart';
 import '../../services/game_explore_service.dart';
 import '../fluent/fluent_chrome.dart';
 import '../fluent/fluent_dialogs.dart';
@@ -111,11 +112,13 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
   bool _showSpoilers = false;
   String _characterRoleFilter = 'all';
   late ExplorePageTab _activeTab;
+  Set<String> _favCharUids = <String>{};
 
   @override
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
+    _loadFavoriteCharacters();
     if (widget.initialDetail != null) {
       _detail = widget.initialDetail;
       _loading = false;
@@ -124,6 +127,42 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
         if (mounted) _load();
       });
     }
+  }
+
+  Future<void> _loadFavoriteCharacters() async {
+    final s = tryAppServices();
+    if (s == null) return;
+    try {
+      final list = await s.repo.listFavoriteCharacters();
+      if (mounted) {
+        setState(() => _favCharUids = {for (final c in list) c.charUid});
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFavoriteCharacter(
+    ExploreWorkDetail detail,
+    ExploreCharacter c,
+  ) async {
+    final s = tryAppServices();
+    if (s == null) {
+      showNotice('当前为预览模式，无法保存收藏角色');
+      return;
+    }
+    final isNowFav = await s.characterWall.toggleFavorite(
+      c,
+      gameId: widget.localGameId,
+      gameName: detail.title,
+      developer: detail.developers.isNotEmpty ? detail.developers.first : '',
+      source: detail.seedGame.source,
+      sourceId: c.id,
+      downloadImage: (url, dest) async {
+        final saved = await s.fetcher.downloadImage(url, 'char_${c.name.hashCode}');
+        return saved.isEmpty ? null : saved;
+      },
+    );
+    await _loadFavoriteCharacters();
+    showNotice(isNowFav ? '已收藏角色：${c.name}' : '已取消收藏角色：${c.name}');
   }
 
   @override
@@ -1048,6 +1087,38 @@ class _GameExplorePageState extends ConsumerState<GameExplorePage> {
                                           const SizedBox(width: 4),
                                         ],
                                         FluentBadge(text: c.roleLabel),
+                                        const SizedBox(width: 4),
+                                        Builder(builder: (_) {
+                                          final uid = CharacterWallService
+                                              .canonicalCharUid(
+                                            source: detail.seedGame.source,
+                                            sourceId: c.id,
+                                            name: c.name,
+                                            originalName: c.originalName,
+                                            voiceActors: c.voiceActors,
+                                          );
+                                          final isFav =
+                                              _favCharUids.contains(uid);
+                                          return Tooltip(
+                                            message: isFav ? '取消收藏角色' : '收藏角色到本地墙',
+                                            child: IconButton(
+                                              icon: Icon(
+                                                isFav
+                                                    ? FluentIcons.heart_16_filled
+                                                    : FluentIcons.heart_16_regular,
+                                                size: 14,
+                                                color: isFav
+                                                    ? theme.dangerInk
+                                                    : theme.textSecondary,
+                                              ),
+                                              onPressed: () =>
+                                                  _toggleFavoriteCharacter(
+                                                detail,
+                                                c,
+                                              ),
+                                            ),
+                                          );
+                                        }),
                                       ],
                                     ),
                                     if (c.originalName.isNotEmpty &&

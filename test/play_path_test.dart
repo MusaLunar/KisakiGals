@@ -37,8 +37,8 @@ void main() {
     }
   });
 
-  test('PlayPathNode CRUD and cascade delete in SQLite schema v5', () async {
-    expect(kSchemaVersion, 5);
+  test('PlayPathNode CRUD and cascade delete in SQLite schema v5+', () async {
+    expect(kSchemaVersion, greaterThanOrEqualTo(5));
     final gid = await repo.insertGame(Game(name: '千恋＊万花'));
 
     final shotFile = File(p.join(tempDir.path, 'play_path', '$gid', 's1.png'));

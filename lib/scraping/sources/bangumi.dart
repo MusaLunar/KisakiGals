@@ -23,7 +23,7 @@ class BangumiAdapter extends SourceAdapter {
   bool lastBrowseHasMore = false;
 
   Map<String, String> get _headers => {
-        'User-Agent': 'MusaLunar/KisakiGals/0.1.0 (Metadata Scraper)',
+        'User-Agent': 'MusaLunar/${AppInfo.name}/${AppInfo.version} (Metadata Scraper)',
         'Accept': 'application/json',
         if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
       };

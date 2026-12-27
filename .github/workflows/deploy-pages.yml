@@ -11,6 +11,11 @@ on:
   release:
     types: [published, edited]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional target GitHub Release tag to sync (defaults to site/release.json tag)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -36,10 +41,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Sync latest GitHub Release metadata
+      - name: Sync target GitHub Release metadata
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CUSTOM_MIRROR_BASE: ${{ vars.CUSTOM_MIRROR_BASE }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || '' }}
         run: node site/scripts/sync-release.mjs
 
       - name: Prepare static Pages output

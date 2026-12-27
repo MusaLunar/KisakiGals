@@ -124,6 +124,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetupTrayPopupChannel();
   SetupWindowEnvChannel();
+  SetupDeepLinkChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -241,10 +242,18 @@ void FlutterWindow::SetupWindowEnvChannel() {
       });
 }
 
+void FlutterWindow::SetupDeepLinkChannel() {
+  deep_link_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "kisaki/deep_link",
+          &flutter::StandardMethodCodec::GetInstance());
+}
+
 void FlutterWindow::OnDestroy() {
   tray_popup_.reset();
   tray_channel_.reset();
   env_channel_.reset();
+  deep_link_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -256,6 +265,17 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_COPYDATA && lparam != 0) {
+    const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+    if (cds->dwData == 0x4B474C31 && cds->lpData != nullptr &&
+        cds->cbData > 0 && cds->cbData <= 4096 && deep_link_channel_) {
+      std::string payload(static_cast<const char*>(cds->lpData), cds->cbData);
+      deep_link_channel_->InvokeMethod(
+          "onArgs", std::make_unique<flutter::EncodableValue>(payload));
+      return TRUE;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

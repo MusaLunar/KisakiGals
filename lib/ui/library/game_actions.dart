@@ -193,41 +193,87 @@ Future<void> updateGamePlayStatus(
   }
 }
 
+Future<bool> removeWithScope(
+    BuildContext context, List<int> ids, String label) async {
+  final svc = tryAppServices();
+  if (svc == null) return false;
+  if (svc.dav.busy) {
+    showNotice('正在同步，请稍后再移除');
+    return false;
+  }
+  var all = false;
+  if (svc.dav.config != null) {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+            builder: (ctx, update) => ContentDialog(
+                    title: const Text('移出游戏库'),
+                    content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('确定移出$label吗？本机的游玩记录和统计会一并删除。'),
+                          const SizedBox(height: 12),
+                          Checkbox(
+                              checked: all,
+                              onChanged: (v) => update(() => all = v!),
+                              content: const Text('同时从所有设备移除')),
+                          const SizedBox(height: 8),
+                          Text(all
+                              ? '下次同步时移除其他设备的库记录。保留游戏文件与独立存档备份。'
+                              : '云端记录会保留，下次同步时不会重新导入。'),
+                        ]),
+                    actions: [
+                      Button(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('取消')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text(all ? '继续' : '仅移出本机')),
+                    ])));
+    if (ok != true || !context.mounted) return false;
+  }
+  if (all || svc.dav.config == null) {
+    final ok = await showFluentConfirmDialog(context,
+        title: all
+            ? '从所有设备移除'
+            : ids.length > 1
+                ? '批量移出'
+                : '移出游戏库',
+        content: '确定要将$label移出${all ? "所有设备的" : ""}游戏库吗？\n游玩记录与统计将一并删除。',
+        confirmLabel: all ? '从所有设备移除' : '移出',
+        destructive: true);
+    if (!ok) return false;
+  }
+  try {
+    await svc.importer.ignoreRemoved(ids);
+    if (svc.dav.config != null) {
+      await svc.dav.remove(ids, everywhere: all);
+    } else {
+      await svc.repo.deleteGames(ids);
+    }
+    return true;
+  } catch (e) {
+    showNotice('移出失败，$e', error: true);
+    return false;
+  }
+}
+
 /// 单条移出库二次确认。
 Future<bool> confirmDeleteGame(
   BuildContext context,
   WidgetRef ref,
   Game game,
 ) async {
-  final ok = await showFluentConfirmDialog(
-    context,
-    title: '移出游戏库',
-    content: '确定要将「${game.displayName}」移出游戏库吗？\n游玩记录与统计将一并删除。',
-    confirmLabel: '移出',
-    cancelLabel: '取消',
-    destructive: true,
-  );
-  if (!ok) return false;
-  if (game.id != null) {
-    await tryAppServices()?.repo.deleteGame(game.id!);
+  if (game.id == null ||
+      !await removeWithScope(context, [game.id!], '「${game.displayName}」')) {
+    return false;
   }
   try {
     bumpLibrary(ref);
   } catch (_) {}
   showNotice('已移出「${game.displayName}」');
   return true;
-}
-
-/// 批量移出库二次确认。
-Future<bool> confirmBatchDeleteGames(BuildContext context, int count) {
-  return showFluentConfirmDialog(
-    context,
-    title: '批量移出',
-    content: '确定要移出选中的 $count 部游戏吗？\n游玩记录与统计将一并删除。',
-    confirmLabel: '移出',
-    cancelLabel: '取消',
-    destructive: true,
-  );
 }
 
 /// 弹出 Fluent 2 `MenuFlyout` 右键 / 更多操作菜单。

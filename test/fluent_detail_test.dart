@@ -688,4 +688,57 @@ void main() {
     expect(find.byType(GameDetailPage), findsOneWidget);
     NoticeCenter.instance.clear();
   });
+
+  testWidgets(
+      'showRateGameDialog expands sub-ratings lazily and fills weighted score',
+      (tester) async {
+    final game = Game(
+      id: 23,
+      name: 'SubRateVN',
+      nameCn: '分项评分测试作',
+      userRating: 7.0,
+      subRatings: {'story': 9.0, 'character': 8.0},
+    );
+    Game? saved;
+
+    await tester.pumpWidget(
+      _fluentHost(
+        child: Consumer(
+          builder: (context, ref, _) => ScaffoldPage(
+            content: Center(
+              child: FilledButton(
+                onPressed: () async {
+                  await showRateGameDialog(
+                    context,
+                    ref,
+                    game,
+                    sources: const [],
+                    onSave: (g) async => saved = g,
+                  );
+                },
+                child: const Text('打开分项评分'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开分项评分'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('按权重填入总分'), findsOneWidget);
+    await tester.ensureVisible(find.text('按权重填入总分'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('按权重填入总分'));
+    await tester.pump();
+    // story 9.0*1.5 + character 8.0*1.3 = 23.9 / 2.8 = 8.535 -> 8.5
+    expect(find.text('8.5 / 10'), findsOneWidget);
+
+    await tester.tap(find.text('保存评分'));
+    await tester.pumpAndSettle();
+    expect(saved?.userRating, 8.5);
+    expect(saved?.subRatings['story'], 9.0);
+    NoticeCenter.instance.clear();
+  });
 }

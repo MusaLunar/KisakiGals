@@ -17,6 +17,7 @@ import '../fluent/fluent_notices.dart';
 import '../fluent/fluent_surfaces.dart';
 import '../fluent/fluent_theme.dart';
 import '../library/game_actions.dart';
+import 'route_progress_panel.dart';
 
 /// Fluent 2 游玩路径时间线分页：支持截图导入、热键提示、笔记撰写、行内编辑、灯箱预览与删除确认。
 class PlayPathTab extends ConsumerStatefulWidget {
@@ -347,6 +348,8 @@ class _PlayPathTabState extends ConsumerState<PlayPathTab> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        RouteProgressPanel(game: widget.game),
         const SizedBox(height: 12),
         FluentSurfaceCard(
           padding: const EdgeInsets.all(14),

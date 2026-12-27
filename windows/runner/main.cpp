@@ -17,6 +17,23 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     HWND existing_window =
         ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"KisakiGals");
     if (existing_window != nullptr) {
+      // Forward CLI / kisakigals:// arguments to the existing instance.
+      std::vector<std::string> forwarded_args = GetCommandLineArguments();
+      if (!forwarded_args.empty()) {
+        std::string payload;
+        for (size_t i = 0; i < forwarded_args.size(); ++i) {
+          if (i > 0) payload.push_back('\n');
+          payload += forwarded_args[i];
+        }
+        if (payload.size() <= 4096) {
+          COPYDATASTRUCT cds = {};
+          cds.dwData = 0x4B474C31;  // 'KGL1'
+          cds.cbData = static_cast<DWORD>(payload.size());
+          cds.lpData = payload.data();
+          ::SendMessageW(existing_window, WM_COPYDATA, 0,
+                         reinterpret_cast<LPARAM>(&cds));
+        }
+      }
       if (::IsIconic(existing_window)) {
         ::ShowWindow(existing_window, SW_RESTORE);
       } else {

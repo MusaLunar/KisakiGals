@@ -136,6 +136,20 @@ class LibraryFilter {
   String? source;
   bool favoriteOnly = false;
   GameSort sort = GameSort.addedDesc;
+  // KG-04 复合筛选条件
+  Set<PlayStatus> excludeStatuses = {};
+  Set<String> includeTags = {};
+  Set<String> excludeTags = {};
+  bool matchAllTags = true;
+  int? collectionId;
+  String? series;
+  int? releaseYearMin;
+  int? releaseYearMax;
+  double? ratingMin;
+  double? ratingMax;
+  bool hasReviewOnly = false;
+  bool? hasExePath;
+  GameSort? secondarySort;
 
   bool get hasActive =>
       query.isNotEmpty ||
@@ -143,7 +157,112 @@ class LibraryFilter {
       tag != null ||
       developer != null ||
       source != null ||
-      favoriteOnly;
+      favoriteOnly ||
+      excludeStatuses.isNotEmpty ||
+      includeTags.isNotEmpty ||
+      excludeTags.isNotEmpty ||
+      collectionId != null ||
+      (series != null && series!.isNotEmpty) ||
+      releaseYearMin != null ||
+      releaseYearMax != null ||
+      ratingMin != null ||
+      ratingMax != null ||
+      hasReviewOnly ||
+      hasExePath != null;
+
+  LibraryFilter clone() => LibraryFilter()
+    ..query = query
+    ..status = status
+    ..tag = tag
+    ..developer = developer
+    ..source = source
+    ..favoriteOnly = favoriteOnly
+    ..sort = sort
+    ..excludeStatuses = {...excludeStatuses}
+    ..includeTags = {...includeTags}
+    ..excludeTags = {...excludeTags}
+    ..matchAllTags = matchAllTags
+    ..collectionId = collectionId
+    ..series = series
+    ..releaseYearMin = releaseYearMin
+    ..releaseYearMax = releaseYearMax
+    ..ratingMin = ratingMin
+    ..ratingMax = ratingMax
+    ..hasReviewOnly = hasReviewOnly
+    ..hasExePath = hasExePath
+    ..secondarySort = secondarySort;
+
+  Map<String, dynamic> toJson() => {
+        'v': 1,
+        'query': query,
+        if (status != null) 'status': status!.value,
+        if (tag != null) 'tag': tag,
+        if (developer != null) 'developer': developer,
+        if (source != null) 'source': source,
+        'favoriteOnly': favoriteOnly,
+        'sort': sort.name,
+        'excludeStatuses': [for (final s in excludeStatuses) s.value],
+        'includeTags': includeTags.toList(),
+        'excludeTags': excludeTags.toList(),
+        'matchAllTags': matchAllTags,
+        if (collectionId != null) 'collectionId': collectionId,
+        if (series != null && series!.isNotEmpty) 'series': series,
+        if (releaseYearMin != null) 'releaseYearMin': releaseYearMin,
+        if (releaseYearMax != null) 'releaseYearMax': releaseYearMax,
+        if (ratingMin != null) 'ratingMin': ratingMin,
+        if (ratingMax != null) 'ratingMax': ratingMax,
+        'hasReviewOnly': hasReviewOnly,
+        if (hasExePath != null) 'hasExePath': hasExePath,
+        if (secondarySort != null) 'secondarySort': secondarySort!.name,
+      };
+
+  static LibraryFilter fromJson(Map<String, dynamic> m) {
+    GameSort? parseSort(String? raw) {
+      if (raw == null || raw.isEmpty) return null;
+      for (final s in GameSort.values) {
+        if (s.name == raw) return s;
+      }
+      return null;
+    }
+
+    final f = LibraryFilter()
+      ..query = (m['query'] ?? '').toString()
+      ..status = m['status'] is int ? PlayStatus.fromValue(m['status'] as int) : null
+      ..tag = (m['tag'] as String?)?.isNotEmpty == true ? m['tag'] as String : null
+      ..developer = (m['developer'] as String?)?.isNotEmpty == true
+          ? m['developer'] as String
+          : null
+      ..source = (m['source'] as String?)?.isNotEmpty == true
+          ? m['source'] as String
+          : null
+      ..favoriteOnly = m['favoriteOnly'] == true
+      ..sort = parseSort(m['sort'] as String?) ?? GameSort.addedDesc
+      ..excludeStatuses = {
+        for (final v in (m['excludeStatuses'] as List? ?? const []))
+          if (v is int) PlayStatus.fromValue(v),
+      }
+      ..includeTags = {
+        for (final v in (m['includeTags'] as List? ?? const []))
+          if (v.toString().trim().isNotEmpty) v.toString().trim(),
+      }
+      ..excludeTags = {
+        for (final v in (m['excludeTags'] as List? ?? const []))
+          if (v.toString().trim().isNotEmpty) v.toString().trim(),
+      }
+      ..matchAllTags = (m['matchAllTags'] ?? true) == true
+      ..collectionId = (m['collectionId'] as num?)?.toInt()
+      ..series = (m['series'] as String?)?.isNotEmpty == true
+          ? m['series'] as String
+          : null
+      ..releaseYearMin = (m['releaseYearMin'] as num?)?.toInt()
+      ..releaseYearMax = (m['releaseYearMax'] as num?)?.toInt()
+      ..ratingMin = (m['ratingMin'] as num?)?.toDouble()
+      ..ratingMax = (m['ratingMax'] as num?)?.toDouble()
+      ..hasReviewOnly = m['hasReviewOnly'] == true
+      ..hasExePath = m['hasExePath'] is bool ? m['hasExePath'] as bool : null
+      ..secondarySort = parseSort(m['secondarySort'] as String?);
+    return f;
+  }
 }
 
 /// 游戏库排版：`grid` = 大封面网格；`list` = 紧凑列表（左封面右名称，一页看更多）
@@ -166,22 +285,48 @@ final libraryFilterProvider =
 /// 筛选只刷新当前结果。发布新对象，避免把一次输入广播为一次全库写入。
 void applyLibraryFilter(WidgetRef ref) {
   final f = ref.read(libraryFilterProvider);
-  ref.read(libraryFilterProvider.notifier).state = LibraryFilter()
-    ..query = f.query
-    ..status = f.status
-    ..tag = f.tag
-    ..developer = f.developer
-    ..source = f.source
-    ..favoriteOnly = f.favoriteOnly
-    ..sort = f.sort;
+  ref.read(libraryFilterProvider.notifier).state = f.clone();
 }
+
+/// KG-13 词表归并修订号（切换归并或编辑别名后刷新筛选栏与列表）。
+final vocabularyRevisionProvider = StateProvider<int>((ref) => 0);
+
+final collectionsProvider = FutureProvider<List<GameCollection>>((ref) async {
+  ref.watch(libraryVersionProvider);
+  try {
+    return await AppServices.I.repo.listCollections();
+  } catch (_) {
+    return const [];
+  }
+});
+
+final seriesListProvider =
+    FutureProvider<List<({String name, int count})>>((ref) async {
+  ref.watch(libraryVersionProvider);
+  try {
+    return await AppServices.I.repo.listSeries();
+  } catch (_) {
+    return const [];
+  }
+});
+
+final filterPresetsProvider = FutureProvider<List<FilterPreset>>((ref) async {
+  ref.watch(libraryVersionProvider);
+  try {
+    return await AppServices.I.repo.listFilterPresets();
+  } catch (_) {
+    return const [];
+  }
+});
 
 class GamesController extends AsyncNotifier<List<Game>> {
   @override
   Future<List<Game>> build() async {
     ref.watch(libraryVersionProvider);
+    ref.watch(vocabularyRevisionProvider);
     final filter = ref.watch(libraryFilterProvider);
-    return AppServices.I.repo.listGames(
+    final services = AppServices.I;
+    return services.repo.listGames(
       query: filter.query,
       status: filter.status,
       tag: filter.tag,
@@ -189,6 +334,20 @@ class GamesController extends AsyncNotifier<List<Game>> {
       source: filter.source,
       favorite: filter.favoriteOnly ? true : null,
       sort: filter.sort,
+      excludeStatuses: filter.excludeStatuses,
+      includeTags: filter.includeTags,
+      excludeTags: filter.excludeTags,
+      matchAllTags: filter.matchAllTags,
+      collectionId: filter.collectionId,
+      series: filter.series,
+      releaseYearMin: filter.releaseYearMin,
+      releaseYearMax: filter.releaseYearMax,
+      ratingMin: filter.ratingMin,
+      ratingMax: filter.ratingMax,
+      hasReviewOnly: filter.hasReviewOnly,
+      hasExePath: filter.hasExePath,
+      secondarySort: filter.secondarySort,
+      vocabulary: services.vocabulary,
     );
   }
 

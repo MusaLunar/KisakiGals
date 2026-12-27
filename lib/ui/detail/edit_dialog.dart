@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/media_paths.dart';
+import '../../core/title_cleaner.dart';
 import '../../data/models.dart';
 import '../../providers.dart';
 import '../../scraping/cover_candidates.dart';
@@ -122,10 +123,13 @@ class _EditGameDialogState extends State<_EditGameDialog> {
   late final TextEditingController _coverCtrl;
   late final TextEditingController _bgCtrl;
   late final TextEditingController _tagInputCtrl;
+  late final TextEditingController _seriesCtrl;
+  late final TextEditingController _seriesOrderCtrl;
 
   late PlayStatus _playStatus;
   late bool _nsfw;
   late bool _isFavorite;
+  late Set<String> _lockedFields;
   late String _initialSnapshot;
 
   List<SourceRecord> _sources = const [];
@@ -150,10 +154,15 @@ class _EditGameDialogState extends State<_EditGameDialog> {
     _coverCtrl = TextEditingController(text: g.coverPath);
     _bgCtrl = TextEditingController(text: g.backgroundUrl);
     _tagInputCtrl = TextEditingController();
+    _seriesCtrl = TextEditingController(text: g.series);
+    _seriesOrderCtrl = TextEditingController(
+      text: g.seriesOrder == 0 ? '' : g.seriesOrder.toString(),
+    );
 
     _playStatus = g.playStatus;
     _nsfw = g.nsfw;
     _isFavorite = g.isFavorite;
+    _lockedFields = Set<String>.from(g.lockedFields);
     _initialSnapshot = _snapshotSignature();
 
     _nameCtrl.addListener(() {
@@ -183,6 +192,8 @@ class _EditGameDialogState extends State<_EditGameDialog> {
     _coverCtrl.dispose();
     _bgCtrl.dispose();
     _tagInputCtrl.dispose();
+    _seriesCtrl.dispose();
+    _seriesOrderCtrl.dispose();
     super.dispose();
   }
 
@@ -198,9 +209,12 @@ class _EditGameDialogState extends State<_EditGameDialog> {
         _saveCtrl.text,
         _coverCtrl.text,
         _bgCtrl.text,
+        _seriesCtrl.text,
+        _seriesOrderCtrl.text,
         _playStatus.name,
         _nsfw.toString(),
         _isFavorite.toString(),
+        (_lockedFields.toList()..sort()).join(','),
       ].join('\u0000');
 
   bool get _isDirty => _tagsDirty || _snapshotSignature() != _initialSnapshot;
@@ -498,6 +512,9 @@ class _EditGameDialogState extends State<_EditGameDialog> {
       backgroundUrl: _bgCtrl.text.trim(),
       localeMode: widget.game.localeMode,
       savePath: _saveCtrl.text.trim(),
+      lockedFields: Set<String>.from(_lockedFields),
+      series: _seriesCtrl.text.trim(),
+      seriesOrder: double.tryParse(_seriesOrderCtrl.text.trim()) ?? 0,
     )..sessionCount = widget.game.sessionCount;
   }
 
@@ -863,6 +880,61 @@ class _EditGameDialogState extends State<_EditGameDialog> {
               onChanged: (v) => setState(() => _isFavorite = v),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: InfoLabel(
+                label: '所属系列（可选）',
+                child: TextBox(
+                  controller: _seriesCtrl,
+                  placeholder: '例如：9-nine- / 白色相簿 / 秋之回忆',
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: InfoLabel(
+                label: '系列序号',
+                child: TextBox(
+                  controller: _seriesOrderCtrl,
+                  placeholder: '1',
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        InfoLabel(
+          label: '字段锁（已锁字段在批量刷新或重新刮削时绝不覆盖）',
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in MetadataFields.all)
+                FluentBadge(
+                  icon: _lockedFields.contains(f)
+                      ? FluentIcons.lock_closed_16_filled
+                      : FluentIcons.lock_open_16_regular,
+                  text: MetadataFields.labels[f] ?? f,
+                  selected: _lockedFields.contains(f),
+                  foreground:
+                      _lockedFields.contains(f) ? theme.accentInk : null,
+                  background:
+                      _lockedFields.contains(f) ? theme.accentTint : null,
+                  onTap: () => setState(() {
+                    if (_lockedFields.contains(f)) {
+                      _lockedFields.remove(f);
+                    } else {
+                      _lockedFields.add(f);
+                    }
+                  }),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
         InfoLabel(

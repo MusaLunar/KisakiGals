@@ -21,10 +21,16 @@ import 'services/autostart.dart';
 
 import 'scraping/cover_candidates.dart';
 import 'services/device.dart';
+import 'services/folder_import.dart';
+import 'services/webdav_sync.dart';
 import 'services/ai_service.dart';
+import 'services/character_wall_service.dart';
+import 'services/gamepad_mapper_service.dart';
+import 'services/local_mcp_server.dart';
 import 'services/magpie_service.dart';
 import 'services/playtime_tracker.dart';
 import 'services/plugin_system.dart';
+import 'services/vocabulary_service.dart';
 import 'ui/fluent/fluent_notices.dart';
 
 /// 修复历史版本的数据库路径双层嵌套：
@@ -71,6 +77,9 @@ int lastMediaRepairCount = 0;
 /// 启动时自动补回的封面数量（UI 提示用）。
 int lastCoverRefetch = 0;
 
+/// 启动时崩溃恢复结算的未闭合会话条数（UI 提示用）。
+int lastRecoveredSessions = 0;
+
 /// 背景补齐：对本地封面缺失的游戏，按平台记录的封面 URL 重新下载。
 /// 返回补回的封面数量；全程静默，失败不影响启动。
 Future<int> _refetchMissingCovers(AppServices s) async {
@@ -110,7 +119,13 @@ class AppServices {
   late AutostartService autostart;
   late AiService ai;
   late PathRelocator relocator;
+  late FolderImporter importer;
+  late DavSync dav;
   late AutoBackupScheduler autoBackup;
+  late VocabularyService vocabulary;
+  late CharacterWallService characterWall;
+  late LocalReadOnlyMcpServer mcpServer;
+  late GamepadAdaptationCoordinator gamepad;
   PluginContext? pluginContext;
 
   bool get ready => _ready;
@@ -157,8 +172,19 @@ class AppServices {
       }
     }
     s.repo = GameRepository(s.db);
+    // 启动时幂等恢复异常退出残留的未闭合游玩会话
+    try {
+      final recovered = await s.repo.recoverAllUnclosedSessions();
+      if (recovered.count > 0) {
+        lastRecoveredSessions = recovered.count;
+      }
+    } catch (_) {}
     s.accounts = AccountStore(s.db);
     s.tracker = PlaytimeTracker();
+    s.tracker.onPersistCheckpoint =
+        (cp) => s.repo.upsertActiveSessionCheckpoint(cp);
+    s.tracker.onDiscardCheckpoint =
+        (uid) => s.repo.deleteUnclosedSessionByUid(uid);
 
     Future<void> loadTranslations() async {
       try {
@@ -203,12 +229,44 @@ class AppServices {
     s.tracker.getMagpieHotkey = () => s.magpie.currentHotkey();
     s.tracker.onToggleMagpieHotkey =
         () => unawaited(s.magpie.toggleScalingForActiveGame());
-    s.tracker.onSessionStopping = () => unawaited(s.magpie.detachSession());
+    s.gamepad = GamepadAdaptationCoordinator();
+    s.tracker.onSessionStopping = () {
+      s.gamepad.disableImmediately();
+      unawaited(s.magpie.detachSession());
+    };
 
     // 设备识别与路径重定位（换机/换盘导入数据库后自动找回游戏目录）
     s.relocator = PathRelocator(s.settings, s.repo);
+    s.importer =
+        FolderImporter(s.repo, s.settings, s.relocator, fetcher: s.fetcher);
+    await s.importer.start();
+    s.dav = DavSync(s.settings, s.paths.root,
+        playing: () => s.tracker.trackedGameId != null || s.importer.busy,
+        onRemoved: s.importer.ignorePaths);
+    await s.dav.start();
     s.autostart = AutostartService();
     s.autoBackup = AutoBackupScheduler();
+    s.vocabulary = VocabularyService();
+    await s.vocabulary.load(s.settings);
+    s.characterWall = CharacterWallService(repo: s.repo, dataDir: s.paths.root);
+    s.mcpServer = LocalReadOnlyMcpServer(repo: s.repo);
+    // 可选本机只读 MCP：默认关闭，仅当用户在设置中主动开启后才在 127.0.0.1 监听
+    try {
+      if (await s.settings
+          .getBool(LocalReadOnlyMcpServer.kEnabled, def: false)) {
+        final port = await s.settings.getInt(
+          LocalReadOnlyMcpServer.kPort,
+          LocalReadOnlyMcpServer.kDefaultPort,
+        );
+        var token =
+            await s.settings.getString(LocalReadOnlyMcpServer.kToken, '');
+        if (token.trim().length < 16) {
+          token = LocalReadOnlyMcpServer.generateToken();
+          await s.settings.setString(LocalReadOnlyMcpServer.kToken, token);
+        }
+        await s.mcpServer.start(port: port, token: token);
+      }
+    } catch (_) {}
     s.ai = AiService(proxy: s.fetcher.proxy);
 
     s._ready = true;
@@ -235,7 +293,8 @@ class AppServices {
 
     // 2. 启动时尝试重定位缺失的游戏路径（失败静默）
     try {
-      final r = await s.relocator.relocateMissing();
+      final r = await s.relocator.relocateMissing(
+          monitored: [for (final f in s.importer.folders) f.path]);
       lastRelocateResult = r;
     } catch (_) {}
 
@@ -270,6 +329,10 @@ class AppServices {
 
   Future<void> dispose() async {
     _ready = false;
+    importer.dispose();
+    dav.dispose();
+    await mcpServer.stop();
+    gamepad.disableImmediately();
     tracker.stopTracking(saveSession: true);
     await magpie.dispose();
     fetcher.dispose();

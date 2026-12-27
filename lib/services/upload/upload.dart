@@ -73,7 +73,7 @@ class ReviewUploader {
       String token, SourceRecord source, double rating, String comment) async {
     final dio = _dio({
       'Authorization': 'Bearer $token',
-      'User-Agent': 'MusaLunar/KisakiGals/0.2.0',
+      'User-Agent': 'MusaLunar/${AppInfo.name}/${AppInfo.version}',
       'Content-Type': 'application/json',
     });
     final sid = int.tryParse(source.sourceId);

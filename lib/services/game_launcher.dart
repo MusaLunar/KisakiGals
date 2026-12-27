@@ -8,9 +8,12 @@
 library;
 
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
+import 'package:win32/win32.dart' as win;
 
 class LaunchResult {
   final bool ok;
@@ -38,13 +41,80 @@ class GameLauncher {
     _launching = false;
   }
 
+  /// 安全拆分命令行参数字符串（支持双引号与单引号包裹路径）。
+  static List<String> splitCommandArgs(String raw) {
+    final out = <String>[];
+    final buf = StringBuffer();
+    String? quote;
+    for (var i = 0; i < raw.length; i++) {
+      final ch = raw[i];
+      if (quote != null) {
+        if (ch == quote) {
+          quote = null;
+        } else {
+          buf.write(ch);
+        }
+      } else if (ch == '"' || ch == "'") {
+        quote = ch;
+      } else if (ch.trim().isEmpty) {
+        if (buf.isNotEmpty) {
+          out.add(buf.toString());
+          buf.clear();
+        }
+      } else {
+        buf.write(ch);
+      }
+    }
+    if (buf.isNotEmpty) out.add(buf.toString());
+    return out;
+  }
+
+  /// 显式结束指定 PID 集合的进程（仅在用户二次确认关闭游戏后调用）。
+  static Future<int> terminateProcesses(Set<int> pids) async {
+    if (!Platform.isWindows || pids.isEmpty) return 0;
+    var closed = 0;
+    for (final pid in pids) {
+      if (pid <= 0) continue;
+      final handle = win.OpenProcess(win.PROCESS_TERMINATE, win.FALSE, pid);
+      if (handle != 0) {
+        try {
+          if (win.TerminateProcess(handle, 0) != 0) closed++;
+        } finally {
+          win.CloseHandle(handle);
+        }
+      }
+    }
+    return closed;
+  }
+
+  /// 按用户显式配置启动随行本机辅助工具（仅启动存在的本机文件）。
+  static Future<void> launchHelperTools(List<String> paths) async {
+    for (final raw in paths) {
+      final clean = raw.trim();
+      if (clean.isEmpty) continue;
+      final f = File(clean);
+      if (!f.existsSync()) continue;
+      try {
+        await Process.start(
+          f.absolute.path,
+          const [],
+          workingDirectory: f.parent.path,
+          mode: ProcessStartMode.detached,
+        );
+      } catch (_) {}
+    }
+  }
+
   /// 启动游戏。
   /// [exePath] 可执行文件；[directory] 工作目录（空则用 exe 父目录）；
+  /// [args] 可选每作本机启动参数；[runAsAdmin] 按需触发标准 Windows UAC 提权启动；
   /// [localeEmulatorPath] 非空时用 LE 转区启动（日文游戏防乱码）；
   /// [localeEmulatorProfileGuid] 非空时通过 `-runas <GUID>` 指定 LEConfig.xml 区域配置。
   static Future<LaunchResult> launch(
     String exePath, {
     String directory = '',
+    List<String> args = const [],
+    bool runAsAdmin = false,
     String localeEmulatorPath = '',
     String localeEmulatorProfileGuid = '',
   }) async {
@@ -61,6 +131,8 @@ class GameLauncher {
       return await _doLaunch(
         exePath,
         directory: directory,
+        args: args,
+        runAsAdmin: runAsAdmin,
         localeEmulatorPath: localeEmulatorPath,
         localeEmulatorProfileGuid: localeEmulatorProfileGuid,
       );
@@ -73,6 +145,8 @@ class GameLauncher {
   static Future<LaunchResult> _doLaunch(
     String exePath, {
     required String directory,
+    required List<String> args,
+    required bool runAsAdmin,
     required String localeEmulatorPath,
     required String localeEmulatorProfileGuid,
   }) async {
@@ -95,7 +169,11 @@ class GameLauncher {
       }
       try {
         final guid = localeEmulatorProfileGuid.trim();
-        final leArgs = guid.isNotEmpty ? ['-runas', guid, absExe] : [absExe];
+        final leArgs = [
+          if (guid.isNotEmpty) ...['-runas', guid],
+          absExe,
+          ...args,
+        ];
         final r = await Process.run(
           leFile.absolute.path,
           leArgs,
@@ -119,15 +197,37 @@ class GameLauncher {
       }
     }
 
-    // 2) 普通启动（detached）
+    // 2) 按需标准 Windows UAC 管理员启动（仅在用户主动勾选 runAsAdmin 时使用）
+    if (runAsAdmin && Platform.isWindows) {
+      final ok = using((arena) {
+        final verb = 'runas'.toNativeUtf16(allocator: arena);
+        final file = absExe.toNativeUtf16(allocator: arena);
+        final params = args.join(' ').toNativeUtf16(allocator: arena);
+        final dir = workDir.toNativeUtf16(allocator: arena);
+        final res = win.ShellExecute(
+          0,
+          verb,
+          file,
+          args.isEmpty ? nullptr : params,
+          dir,
+          win.SW_SHOWNORMAL,
+        );
+        return res > 32;
+      });
+      return ok
+          ? const LaunchResult(ok: true, message: '已请求管理员权限启动')
+          : const LaunchResult(ok: false, message: '管理员启动已取消或被系统拒绝');
+    }
+
+    // 3) 普通启动（detached）
     try {
-      final process = await Process.start(absExe, [],
+      final process = await Process.start(absExe, args,
           workingDirectory: workDir, mode: ProcessStartMode.detached);
       return LaunchResult(ok: true, pid: process.pid);
     } catch (_) {
-      // 3) 降级：cmd /c start（兼容全角路径等场景）
+      // 4) 降级：cmd /c start（兼容全角路径等场景）
       try {
-        await Process.run('cmd.exe', ['/c', 'start', '""', absExe],
+        await Process.run('cmd.exe', ['/c', 'start', '""', absExe, ...args],
                 workingDirectory: workDir, runInShell: false)
             .timeout(const Duration(seconds: 15), onTimeout: () {
           throw TimeoutException('启动超时');
