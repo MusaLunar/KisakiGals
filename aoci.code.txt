@@ -8,7 +8,7 @@ AGENTS.md[SC8S]: F:定义AOCI仓库认知闭环、Overview读取认证及任务�
 CHANGELOG.md[SV4M]: F:按语义化版本号逆序记录KisakiGals各版本（含 1.2.1）新特性、弹簧动效、取消置顶与性能优化说明 | R:code:README.md,code:lib/core/constants.dart | A:1.2.1,1.2.0,1.1.0,1.0.1,1.0.0 | S:打包脚本会将本文件直接打入Release产物，发版时须先更新再打包
 DIRECTORY.md[SD5S]: F:说明KisakiGals v1.2.1的工程目录拓扑（含 site/ 与 Pages 工作流）、分层职责与Fluent 2开发协作准则 | R:code:lib/core/constants.dart,code:plugins/index.json | A:lib/,plugins/,site/,docs/,tool/ | S:-
 LICENSE[SG3L]: F:声明项目采用GNU Affero General Public License v3(AGPL-3.0)开源许可条款 | R:code:README.md | A:AGPL-3.0 | S:-
-README.md[SB5S]: F:以横幅头图、徽章导航、特性表、实机截图画廊与下载对比表展示 KisakiGals v1.2.1 主页说明、发布页入口、插件生态与致谢 | R:code:CHANGELOG.md,code:DIRECTORY.md,code:docs/PLUGIN_DEVELOPMENT.md,code:docs/VIBE_CODING_PLUGIN_GUIDE.md | A:Releases,Pages,Vibe Coding | S:-
+README.md[SB5M]: F:以无 emoji 排印、横幅头图、成组 Shields 图片按钮、特性表与实机截图画廊展示 KisakiGals v1.2.1 产品说明、下载入口、插件生态与致谢 | R:code:CHANGELOG.md,code:DIRECTORY.md,code:docs/PLUGIN_DEVELOPMENT.md,code:docs/VIBE_CODING_PLUGIN_GUIDE.md | A:Releases,Pages,Vibe Coding | S:-
 analysis_options.yaml[FQ5T]: F:配置Dart静态分析规则并继承flutter_lints检查规范 | R:- | A:package:flutter_lints/flutter.yaml | S:分析器显式排除了build/**、windows/**与docs/archive/**
 dart_test.yaml[FQ5T]: F:配置自动化测试运行并发策略为严格串行执行 | R:- | A:concurrency: 1 | S:必须保持concurrency=1；多个测试文件并发加载随包sqlite3.dll会引发原生崩溃或close误用异常
 pubspec.lock[FV5L]: F:锁定 Flutter/Dart 全量传递依赖版本与源码哈希以保证构建可复现 | R:code:pubspec.yaml | A:- | S:由 flutter pub get 自动维护，手改可能导致平台插件符号或版本约束不兼容
@@ -214,11 +214,11 @@ backend.dart[TP6S]: F:用临时 SQLite 合成库测量游戏列表、首页、�
 deploy-pages.yml[OV6T]: F:配置 GitHub Actions 自动同步最新 Release 资产清单并将 site/ 产品发布页部署至 GitHub Pages | R:code:site/scripts/sync-release.mjs,code:site/index.html,code:site/release.json | A:deploy | S:监听 main 推送、Release 发布/编辑与手动触发；向同步脚本注入 GITHUB_TOKEN 与可选 CUSTOM_MIRROR_BASE 变量并写 .nojekyll
 
 ===/<repository>/site/===
-app.js[EU6L]: F:驱动产品发布页国内多镜像路由测速、Release 同步、首屏 3D 视差与卡片聚光、滑动胶囊切图、圆形扩散主题切换及滚动进度兜底 | R:code:site/index.html,code:site/release.json | A:MIRRORS,SCREENS,runMirrorProbe,initHeroTilt,initSpotlightCards,initThemeToggle | S:中文环境默认启用 gh-proxy.com 加速；GitHub API 限流离线回退静态 release.json；主题切换经 View Transitions 圆形扩散并按系统匹配清理 localStorage
-index.html[EU7M]: F:定义简洁现代的 KisakiGals 产品发布页语义结构，含顶部滚动进度条、双色首屏实机舞台、六页界面切换器、6 格聚光特性与国内加速下载区 | R:code:site/tokens.css,code:site/styles.css,code:site/app.js,code:site/release.json | A:screens,features,download,hero-stage,screen-tabs | S:内联首屏防闪烁脚本同步 color-scheme 与 .js 标记；内容在无脚本时仍完整可见，首屏按明暗外观自动切换浅/深色主页截图
+app.js[EU6L]: F:驱动产品发布页鼠标互动粒子连线画布、国内多镜像测速与 Release 同步、首屏 3D 视差、聚光卡片、滑动胶囊切图及圆形扩散主题切换 | R:code:site/index.html,code:site/release.json | A:MIRRORS,SCREENS,initConstellationCanvas,runMirrorProbe,initHeroTilt,initThemeToggle | S:粒子画布随明暗主题重绘并在后台标签或减少动画时停止循环；中文默认启用 gh-proxy；主题切换经 View Transitions 扩散并按系统匹配清理 localStorage
+index.html[EU7M]: F:定义简洁现代的 KisakiGals 产品发布页语义结构，含全屏互动粒子画布、左右两栏首屏下载与实机舞台、六页界面切换器、聚光特性与国内加速下载区 | R:code:site/tokens.css,code:site/styles.css,code:site/app.js,code:site/release.json | A:constellation-bg,hero-grid,screens,features,download | S:内联首屏防闪烁脚本同步 color-scheme 与 .js 标记；顶部栏提供背景粒子动效暂停开关，首屏按明暗外观自动切换浅/深色主页截图
 release.json[FV6T]: F:存储产品发布页静态兜底版本清单，记录 v1.2.1 安装包与便携版的文件名、字节大小、SHA-256 及 GitHub Release 下载地址 | R:code:site/app.js,code:site/scripts/sync-release.mjs | A:version,tag,assets,customMirrorBase | S:可被 CI 同步脚本按最新 Release 覆写，填写 customMirrorBase 时非直连线路优先指向自定义镜像域名
-styles.css[CU6L]: F:定义产品发布页极简布局、滚动进度条、3D 视差舞台、光标聚光边框、滑动胶囊与 View Transitions 圆形切换样式 | R:code:site/tokens.css,code:site/index.html | A:scroll-progress,hero-stage,screen-pill-thumb,bento-grid,spot-card | S:动效集中于 compositor 属性并严格区分 prefers-reduced-motion；html/body 采用 overflow-x:clip；显现动画限定在 .js 下防无脚本隐藏
-tokens.css[CG6T]: F:集中声明产品发布页明暗双色、极光与聚光灯渐变、排版间距、投影与弹簧曲线 CSS 变量 | R:code:site/styles.css | A:color-scheme,bg-canvas,bg-surface,accent,spot-border | S:通过 light-dark() 与 meta[name=color-scheme] 反射自动同步明暗外观；浅色净白 #f8f9fb/#ffffff、深色中性炭灰 #0e1014/#15181e
+styles.css[CU6L]: F:定义产品发布页左右两栏首屏、全屏粒子背景层、滚动进度条、3D 视差舞台、光标聚光边框、滑动胶囊与 View Transitions 圆形切换样式 | R:code:site/tokens.css,code:site/index.html | A:constellation-bg,hero-grid,hero-stage,screen-pill-thumb,spot-card | S:动效集中于 compositor 属性并区分 prefers-reduced-motion；960px 以下首屏自动折为单栏居中；显现动画限定在 .js 下防无脚本隐藏
+tokens.css[CG6S]: F:集中声明产品发布页明暗双色半透明磨砂面板、极光与聚光灯渐变、排版间距、投影与弹簧曲线 CSS 变量 | R:code:site/styles.css | A:color-scheme,bg-canvas,bg-surface,accent,spot-border | S:通过 light-dark() 与 meta[name=color-scheme] 反射自动同步明暗外观；容器最大宽度 1220px，卡片表面采用轻量半透明以透出背景粒子连线
 
 ===/<repository>/site/scripts/===
 sync-release.mjs[XO5T]: F:在 GitHub Actions 构建期间拉取最新 Release 资产与 SHA256SUMS.txt 并刷新 site/release.json | R:code:site/release.json,code:.github/workflows/deploy-pages.yml | A:parseSha256Sums | S:尚无对应 Release 或网络失败时保留仓库内预置 release.json 不阻断 Pages 部署；支持 CUSTOM_MIRROR_BASE 注入自定义镜像源
