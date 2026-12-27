@@ -1,13 +1,19 @@
 {
   "version": 1,
   "created_at": "2026-11-21T12:04:21Z",
-  "updated_at": "2026-12-27T03:30:51Z",
+  "updated_at": "2026-12-27T04:26:17Z",
   "files": {
     ".gitattributes": {
       "role": "index",
       "sha256": "21fa16a2122e2b0360b47502c577428b645437e08e9e87ffba661f84853cb476",
       "size": 291,
       "normalized_sha256": "21fa16a2122e2b0360b47502c577428b645437e08e9e87ffba661f84853cb476"
+    },
+    ".github/workflows/build-plugins.yml": {
+      "role": "index",
+      "sha256": "0fb453aa37932543d5243cb371a094b342287d1ff0fd35c90823bda8dce8aba0",
+      "size": 3983,
+      "normalized_sha256": "0fb453aa37932543d5243cb371a094b342287d1ff0fd35c90823bda8dce8aba0"
     },
     ".github/workflows/deploy-pages.yml": {
       "role": "index",
@@ -65,9 +71,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "fbd78d68e3587427e374146a1018ff345579f4c3eefe69dc2a4af51df2b0021e",
-      "size": 63134,
-      "normalized_sha256": "fbd78d68e3587427e374146a1018ff345579f4c3eefe69dc2a4af51df2b0021e"
+      "sha256": "80f43e6b82da60efdb28a9147cb22a5c00003c43f0cf6b23f67dbb89b985eb8b",
+      "size": 71359,
+      "normalized_sha256": "80f43e6b82da60efdb28a9147cb22a5c00003c43f0cf6b23f67dbb89b985eb8b"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -167,9 +173,9 @@
     },
     "docs/PLUGIN_DEVELOPMENT.md": {
       "role": "index",
-      "sha256": "7c8ffc243286dc3bafadfb24d9ab0965df4e74037d60ae5fbf9f6e0118a96768",
-      "size": 13414,
-      "normalized_sha256": "7c8ffc243286dc3bafadfb24d9ab0965df4e74037d60ae5fbf9f6e0118a96768"
+      "sha256": "e7827f6c05dedc691f16a854a40da794acee87eb1e0faa8f3a7e3d3484fdde90",
+      "size": 14307,
+      "normalized_sha256": "e7827f6c05dedc691f16a854a40da794acee87eb1e0faa8f3a7e3d3484fdde90"
     },
     "docs/VIBE_CODING_PLUGIN_GUIDE.md": {
       "role": "index",
@@ -231,9 +237,9 @@
     },
     "lib/app_services.dart": {
       "role": "index",
-      "sha256": "9cb92433a4453743421d1b59d1b388019374eac07541dc393cf9960acb376581",
-      "size": 9119,
-      "normalized_sha256": "3ac8ab30b09b148967f26d6ce97f39f271a306a945b3e54d4da02413239a4063"
+      "sha256": "1a66c6594a58b69a5a3a19e6e42ae1903c781f18b7f270dac63284f10c618443",
+      "size": 9822,
+      "normalized_sha256": "d03c4aa798b255b40b6d7607005cb13ce72915378b991f5a3214139631fe23b1"
     },
     "lib/core/constants.dart": {
       "role": "index",
@@ -291,9 +297,9 @@
     },
     "lib/data/settings_store.dart": {
       "role": "index",
-      "sha256": "d5ac01957b0c384e694b9567b224bf899688b31a58abb7cdc5da6ad2f12ad6c2",
-      "size": 9619,
-      "normalized_sha256": "de1fefa7160637d41dac5995b3c068e125cc21751cffe00e71c1ecaf9e149d66"
+      "sha256": "eda4df23d799c10b82d63a2668995e3ef798465ea84b6648a1ba3fe7cdbf47bc",
+      "size": 10412,
+      "normalized_sha256": "50046ebd90bb3b071cc598fd2f710166ecabd3193dc43325bf581607b4c374ca"
     },
     "lib/main.dart": {
       "role": "index",
@@ -447,15 +453,15 @@
     },
     "lib/services/game_launch_service.dart": {
       "role": "index",
-      "sha256": "d92c8f88dcfa6edea666710a2c04ea72c00d8ba6412d64d7d447bd062fb870ef",
-      "size": 4069,
-      "normalized_sha256": "9a7de235835827ae6c42627d2a54cb0e51d1f000dfc57f301b74a1d679dcd805"
+      "sha256": "8391f608f7abbd542aa8d2cff05fe3acfe3e01b40000fd2a0767394d88451ccf",
+      "size": 4651,
+      "normalized_sha256": "eb6beac49149d71aefceb6a02776e1d310e889af8b658c0e66511a66f9bfbe1b"
     },
     "lib/services/game_launcher.dart": {
       "role": "index",
-      "sha256": "bb0d1349dc81787c2d97895de472e32a4b3ddc9239f2b1afbbfc9a1142472f55",
-      "size": 7246,
-      "normalized_sha256": "08c3ad0bf7b8d6fdcd73834be0dccd9ce5e7f1557a44f386c6481d8f66aab824"
+      "sha256": "efa9a1f331610b911ae6b4aeefa9e3dad79849e8b409cdcdb85112bd44b00426",
+      "size": 7573,
+      "normalized_sha256": "8fba3be6f8f0c484ec680e66475e8cd670792b2f70d5a69ba5a7b5632a8d2b03"
     },
     "lib/services/kungal_oauth.dart": {
       "role": "index",
@@ -463,17 +469,23 @@
       "size": 37108,
       "normalized_sha256": "1f8607b88abaec96bf80394dccad30b28d8241d93ef0c465c591a4d6b77d844e"
     },
+    "lib/services/magpie_service.dart": {
+      "role": "index",
+      "sha256": "dae9fb45b1c11fd09d6d05bdece9c6aa91a0dc6716934a76e044083d229106e6",
+      "size": 28893,
+      "normalized_sha256": "dae9fb45b1c11fd09d6d05bdece9c6aa91a0dc6716934a76e044083d229106e6"
+    },
     "lib/services/playtime_tracker.dart": {
       "role": "index",
-      "sha256": "f2b31a630d00e5e2f51eab0a742d863b62d011aceb09d8fe2a0efaa38cb36f3c",
-      "size": 16768,
-      "normalized_sha256": "d060805563a311efbc1d37450c6bba36c5ac6ff1a2f26043a24bd8a9362f92e4"
+      "sha256": "97aaf5d7a8b9f1a97100dcb67d11112c54fb7b77cae0a6938a4cd9a0a50189ce",
+      "size": 20149,
+      "normalized_sha256": "3d9ce92d598572d620da8199fa92ddc660a0a7f5eda72a15c3457dbfb5575ca3"
     },
     "lib/services/plugin_system.dart": {
       "role": "index",
-      "sha256": "56ed2f3af55f82b02df6cad5ed509d24bd66d55529824aad4385e2d7ae9f4ae5",
-      "size": 50124,
-      "normalized_sha256": "56ed2f3af55f82b02df6cad5ed509d24bd66d55529824aad4385e2d7ae9f4ae5"
+      "sha256": "e3bf50f3af767f0924626d7ed50af67d7ae84844de79ad405ede846ba5bcf627",
+      "size": 60830,
+      "normalized_sha256": "e3bf50f3af767f0924626d7ed50af67d7ae84844de79ad405ede846ba5bcf627"
     },
     "lib/services/process_monitor.dart": {
       "role": "index",
@@ -519,9 +531,9 @@
     },
     "lib/services/window_capture.dart": {
       "role": "index",
-      "sha256": "b7c4a0c80ca116fc2886c79e8492003ba4b1a96ec018e72691d5ab520853736b",
-      "size": 17473,
-      "normalized_sha256": "08b0c2c31d08cf16f5ef2c34fcb3fa45b4eb5d61b4280723c49295b2086e8972"
+      "sha256": "71bc636ffa52d75f5ed7ad5a26de0050bf189da7e988d9f42ba335c9793f9641",
+      "size": 20044,
+      "normalized_sha256": "1029e9519c113e112a0a2d8de655947f898e1b0e63f5e0d72e2b0b9fc9108632"
     },
     "lib/state/ai_state.dart": {
       "role": "index",
@@ -555,9 +567,9 @@
     },
     "lib/ui/detail/game_detail_page.dart": {
       "role": "index",
-      "sha256": "90fd81848e2904e28aad05de3e362e5aeba6cec196e19d65858c01359c010430",
-      "size": 73029,
-      "normalized_sha256": "90fd81848e2904e28aad05de3e362e5aeba6cec196e19d65858c01359c010430"
+      "sha256": "e51d35ae4d78cf03d85be6d384b40e3996dc74d8bb29b264159bc75fe396070b",
+      "size": 84620,
+      "normalized_sha256": "e51d35ae4d78cf03d85be6d384b40e3996dc74d8bb29b264159bc75fe396070b"
     },
     "lib/ui/detail/play_path_tab.dart": {
       "role": "index",
@@ -693,9 +705,9 @@
     },
     "lib/ui/settings/settings_page.dart": {
       "role": "index",
-      "sha256": "dcf7d4bd44ca69d1dae7f24b1774140fa31440ae004dc3e74346739c7a4dc49a",
-      "size": 151435,
-      "normalized_sha256": "2222031712f05075ef6aace17609ecadf60f5bb47478c49d24bf70b5fea703c9"
+      "sha256": "fc79bf4d7a9e270ad5decbd9273ceb83b2736281ad76abb3b571c81a68671e99",
+      "size": 158650,
+      "normalized_sha256": "5300b8050a5fc24e0687af0516d949cbe33ccd94da31f182a1b3dd09489eecf1"
     },
     "lib/ui/shell/app_shell.dart": {
       "role": "index",
@@ -740,33 +752,117 @@
     },
     "plugins/index.json": {
       "role": "index",
-      "sha256": "c20f13df6d8ce996767958200be3a33d1531eb594ace89e1290155bd2344b691",
-      "size": 2166,
-      "normalized_sha256": "c20f13df6d8ce996767958200be3a33d1531eb594ace89e1290155bd2344b691"
+      "sha256": "499eaa2df7be776708ab019068694e833507502f9f4a73105b837e4d5891c68e",
+      "size": 10777,
+      "normalized_sha256": "71a6ce67633ca4639303822d47926597901ab409411cf032380ca098c0b03284"
     },
     "plugins/locale-emulator.json": {
       "role": "index",
-      "sha256": "74d813823ad40bfd0e911bb05dfed15dbb0f65463c87810823e05a657a89cdbe",
-      "size": 1852,
-      "normalized_sha256": "74d813823ad40bfd0e911bb05dfed15dbb0f65463c87810823e05a657a89cdbe"
+      "sha256": "a503bb076728e244961c61737e77c19cce7d08aea58711852f68d98208e9869b",
+      "size": 2550,
+      "normalized_sha256": "51a8fd33b7280cb4251be92cb3b1e62f3ea93dff52d6e570c21ab0d151e6448c"
     },
     "plugins/locale-emulator/README.md": {
       "role": "index",
-      "sha256": "284d17923e4b62a40681398d8c352dff66c921abbaf2347d8f5d65ce743d2e72",
-      "size": 1034,
-      "normalized_sha256": "284d17923e4b62a40681398d8c352dff66c921abbaf2347d8f5d65ce743d2e72"
+      "sha256": "f3e7a055721bdb9b2985aa77b34a5e4cc417307a36f8e21b62b2f3bb496f49b0",
+      "size": 1224,
+      "normalized_sha256": "f3e7a055721bdb9b2985aa77b34a5e4cc417307a36f8e21b62b2f3bb496f49b0"
     },
     "plugins/locale-emulator/main.js": {
       "role": "index",
-      "sha256": "481058653336334bb2d0d8b0e4fb77de7479d01090e877353d20c3ecb98171ad",
-      "size": 763,
-      "normalized_sha256": "481058653336334bb2d0d8b0e4fb77de7479d01090e877353d20c3ecb98171ad"
+      "sha256": "f1450e41a66dad3ac1380d9288935440bb201623eec9e8d20b08a9536ac4179c",
+      "size": 895,
+      "normalized_sha256": "f1450e41a66dad3ac1380d9288935440bb201623eec9e8d20b08a9536ac4179c"
     },
     "plugins/locale-emulator/manifest.json": {
       "role": "index",
-      "sha256": "f7caa8d5c77f099d28d8ff06817e5366cf5a5ad5a87e5c941b6fa2371f29c25a",
-      "size": 1449,
-      "normalized_sha256": "f7caa8d5c77f099d28d8ff06817e5366cf5a5ad5a87e5c941b6fa2371f29c25a"
+      "sha256": "c513d556eb76b69456e21edaf3b9b128c211e7e84366e039f61a283b604a615e",
+      "size": 1990,
+      "normalized_sha256": "c513d556eb76b69456e21edaf3b9b128c211e7e84366e039f61a283b604a615e"
+    },
+    "plugins/locale-emulator/runtime/LEConfig.xml": {
+      "role": "index",
+      "sha256": "b678efaab150f49e9c1daa20ddd26c5c5445aa837924ef40783cf298af88f3cd",
+      "size": 1344,
+      "normalized_sha256": "b678efaab150f49e9c1daa20ddd26c5c5445aa837924ef40783cf298af88f3cd"
+    },
+    "plugins/magpie-upscaler.json": {
+      "role": "index",
+      "sha256": "ad1a07a79d8bac01c8dedb1f2b16a23d8d0dd6f8c244abba0800e418250bbeea",
+      "size": 6910,
+      "normalized_sha256": "8ae884c725eb0629e896f99abc9f239a441cf4b989a95e2fa023117f1005409d"
+    },
+    "plugins/magpie-upscaler/README.md": {
+      "role": "index",
+      "sha256": "2cc530f71690969ef770c028422905c4bbf2216989736d0c6a249a49987534c1",
+      "size": 1491,
+      "normalized_sha256": "2cc530f71690969ef770c028422905c4bbf2216989736d0c6a249a49987534c1"
+    },
+    "plugins/magpie-upscaler/main.js": {
+      "role": "index",
+      "sha256": "c302ca5184542870a410ae16db2d44d5d6ff1914bc264083751787025c3576d9",
+      "size": 686,
+      "normalized_sha256": "c302ca5184542870a410ae16db2d44d5d6ff1914bc264083751787025c3576d9"
+    },
+    "plugins/magpie-upscaler/manifest.json": {
+      "role": "index",
+      "sha256": "43e05ffcb8627da01037c96202000665baddbe7eb368b3a91dceaccb253e1598",
+      "size": 5577,
+      "normalized_sha256": "43e05ffcb8627da01037c96202000665baddbe7eb368b3a91dceaccb253e1598"
+    },
+    "plugins/magpie-upscaler/native/MagpieCoreHost.vcxproj": {
+      "role": "index",
+      "sha256": "76183fc023197ec417eccce85d5027150bc6f7e3b7ac86ee187689aeeedafcb2",
+      "size": 5083,
+      "normalized_sha256": "76183fc023197ec417eccce85d5027150bc6f7e3b7ac86ee187689aeeedafcb2"
+    },
+    "plugins/magpie-upscaler/native/app.manifest": {
+      "role": "index",
+      "sha256": "b785d28ec4c1441282e297c099f0b19a7b732001174bea29f0081d44aa0f7f47",
+      "size": 1076,
+      "normalized_sha256": "b785d28ec4c1441282e297c099f0b19a7b732001174bea29f0081d44aa0f7f47"
+    },
+    "plugins/magpie-upscaler/native/build_in_magpie.py": {
+      "role": "index",
+      "sha256": "c14e9da3369613fec54469bba18bfb041b6b4e81f77011c3cf2e47891f003484",
+      "size": 7914,
+      "normalized_sha256": "c14e9da3369613fec54469bba18bfb041b6b4e81f77011c3cf2e47891f003484"
+    },
+    "plugins/magpie-upscaler/native/main.cpp": {
+      "role": "index",
+      "sha256": "a0d051b5f135b44234892fd51762db44a83f1e67d9943a9352799c08cd796137",
+      "size": 11442,
+      "normalized_sha256": "a0d051b5f135b44234892fd51762db44a83f1e67d9943a9352799c08cd796137"
+    },
+    "plugins/magpie-upscaler/native/packages.config": {
+      "role": "index",
+      "sha256": "8ac701590966a1dc4db02cd165b39067e1947d286a31a5145d36f97e61fb030d",
+      "size": 263,
+      "normalized_sha256": "8ac701590966a1dc4db02cd165b39067e1947d286a31a5145d36f97e61fb030d"
+    },
+    "plugins/magpie-upscaler/native/pch.cpp": {
+      "role": "index",
+      "sha256": "b7cb2190d8f04fa432c3b0af4288f41d8f20a178325887619ebf61d2961228e7",
+      "size": 17,
+      "normalized_sha256": "b7cb2190d8f04fa432c3b0af4288f41d8f20a178325887619ebf61d2961228e7"
+    },
+    "plugins/magpie-upscaler/native/pch.h": {
+      "role": "index",
+      "sha256": "858828af607eaebac0d208752f26e54b7e300f1a715e3317a320a83f2243812f",
+      "size": 1507,
+      "normalized_sha256": "858828af607eaebac0d208752f26e54b7e300f1a715e3317a320a83f2243812f"
+    },
+    "plugins/magpie-upscaler/presets/scaling_modes.json": {
+      "role": "index",
+      "sha256": "b1b319147f758abee09e53bb2e922ff398b03a343dfc59a784ebdd2c68bd384d",
+      "size": 10989,
+      "normalized_sha256": "b1b319147f758abee09e53bb2e922ff398b03a343dfc59a784ebdd2c68bd384d"
+    },
+    "plugins/scripts/sync_plugins_registry.py": {
+      "role": "index",
+      "sha256": "ffe5b272f46bc6b9c876ee4e87ce1ca4bfa9b8c26aca26f4af761d9661ebc2d0",
+      "size": 6223,
+      "normalized_sha256": "ffe5b272f46bc6b9c876ee4e87ce1ca4bfa9b8c26aca26f4af761d9661ebc2d0"
     },
     "pubspec.lock": {
       "role": "index",
@@ -1058,9 +1154,9 @@
     },
     "test/fluent_detail_test.dart": {
       "role": "index",
-      "sha256": "2b874dbe33861de6e9c76719ebf2e112bb5a6dc5287ae043b31182b229bf009b",
-      "size": 22101,
-      "normalized_sha256": "03093c750c6e822bbbb7f83d2071554f5757218f246b1c49fe787d9c39d850a9"
+      "sha256": "cb6a4923965b75738e9a77aa91c510a817bb75f581d590dc8a379fe0a454c121",
+      "size": 23678,
+      "normalized_sha256": "784798b799b1b09cb5d33cf074138b8c8ea89061d902ba113c06dc938d04c8fe"
     },
     "test/fluent_dialogs_test.dart": {
       "role": "index",
@@ -1094,9 +1190,9 @@
     },
     "test/fluent_settings_test.dart": {
       "role": "index",
-      "sha256": "3acfaa446d8656569b5c7e6c7d69589ce527687e4543db02397c4d5abd54a6cf",
-      "size": 12400,
-      "normalized_sha256": "8a6501baac9e3282e0ceba3ad24ca4d38e93f90de857e58cd7e6394bbb51a3a0"
+      "sha256": "8f3ae61dbe3fe6461d95d335117238f9b202757793940bc35758ce97b60387df",
+      "size": 12469,
+      "normalized_sha256": "4b4e6cda918e3c747253b35388f74d20ec0de57f9b51686a68d855829382abef"
     },
     "test/fluent_shell_test.dart": {
       "role": "index",
@@ -1124,9 +1220,9 @@
     },
     "test/play_path_test.dart": {
       "role": "index",
-      "sha256": "0115cefdf51f1eaac0fb0cd30d334127a7bf6e609f822a707ea83efab573d1ac",
-      "size": 6275,
-      "normalized_sha256": "2920b37069bffeb71e622524a5d2e043e6d8b87be8510b3a635b34f80cc21708"
+      "sha256": "26d62d340cc27ca77da6e63b943ad5b82964b42a04e4163c38b5ba754ff9f1a9",
+      "size": 9160,
+      "normalized_sha256": "3e1eba5f1b15fc8c7106c974db303d85e2e60f2dbe13cba40cb18c6f231bf1fb"
     },
     "test/resource_search_test.dart": {
       "role": "index",
@@ -1148,9 +1244,9 @@
     },
     "test/unit_test.dart": {
       "role": "index",
-      "sha256": "558b34142cdd04c291b6b01d2cfc505e8be5877e1c0a87396a17ba389268288b",
-      "size": 26590,
-      "normalized_sha256": "558b34142cdd04c291b6b01d2cfc505e8be5877e1c0a87396a17ba389268288b"
+      "sha256": "f6ecddaee3860dbb21a88954a5ddb74e68a0a84b1808cebc349c9dd555b55bfd",
+      "size": 37589,
+      "normalized_sha256": "f6ecddaee3860dbb21a88954a5ddb74e68a0a84b1808cebc349c9dd555b55bfd"
     },
     "windows/.gitignore": {
       "role": "index",
