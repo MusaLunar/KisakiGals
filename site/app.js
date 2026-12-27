@@ -145,6 +145,12 @@ function renderRelease() {
 
   const routeName = (MIRRORS[currentMirror] || MIRRORS.direct).label;
   setText('release-sync-note', `${tag} · 当前线路：${routeName} · 内置运行库与思源黑体`);
+  setText(
+    'hero-mirror-label',
+    currentMirror === 'direct'
+      ? '当前线路：GitHub 官方直连'
+      : `当前线路：${routeName} 国内加速`,
+  );
 
   document.querySelectorAll('#mirror-picker .mirror-btn').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.mirror === currentMirror));
@@ -306,6 +312,308 @@ function initCopyButtons() {
       } catch {}
     });
   });
+}
+
+/* ---------- Interactive Mouse-Connected Particle Constellation Background ---------- */
+let refreshConstellationPalette = null;
+
+function initConstellationCanvas() {
+  const canvas = document.getElementById('constellation-bg');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const toggleBtn = document.getElementById('motion-toggle');
+
+  const isDarkTheme = () => {
+    if (meta?.content === 'dark') return true;
+    if (meta?.content === 'light') return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  };
+
+  let palette = {};
+  const syncPalette = () => {
+    const dark = isDarkTheme();
+    palette = dark
+      ? {
+          dotPrimary: [121, 184, 255],
+          dotSecondary: [230, 127, 161],
+          dotAlpha: 0.44,
+          linkColor: [130, 175, 235],
+          linkAlpha: 0.16,
+          mouseColor: [121, 184, 255],
+          mouseAlpha: 0.5,
+          cursorHalo: 'rgba(121, 184, 255, 0.12)',
+        }
+      : {
+          dotPrimary: [15, 108, 189],
+          dotSecondary: [198, 92, 134],
+          dotAlpha: 0.34,
+          linkColor: [15, 108, 189],
+          linkAlpha: 0.13,
+          mouseColor: [15, 108, 189],
+          mouseAlpha: 0.42,
+          cursorHalo: 'rgba(15, 108, 189, 0.08)',
+        };
+  };
+  syncPalette();
+  refreshConstellationPalette = () => {
+    syncPalette();
+    drawFrame(false);
+  };
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let particles = [];
+  let rafId = 0;
+  let paused = reducedMotion();
+
+  const pointer = { x: -9999, y: -9999, active: false };
+  const LINK_DIST = 132;
+  const MOUSE_DIST = 188;
+
+  const createParticles = () => {
+    const area = width * height;
+    const count = Math.max(36, Math.min(86, Math.round(area / 21000)));
+    particles = Array.from({ length: count }, (_, i) => {
+      const speed = 0.22 + Math.random() * 0.34;
+      const angle = Math.random() * Math.PI * 2;
+      return {
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        baseVx: Math.cos(angle) * speed,
+        baseVy: Math.sin(angle) * speed,
+        r: 1.35 + Math.random() * 1.45,
+        accent: i % 5 === 0,
+      };
+    });
+  };
+
+  const resize = () => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    createParticles();
+    drawFrame(false);
+  };
+
+  const drawFrame = (advance) => {
+    ctx.clearRect(0, 0, width, height);
+
+    if (advance) {
+      for (const p of particles) {
+        if (pointer.active) {
+          const dx = pointer.x - p.x;
+          const dy = pointer.y - p.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 900 && distSq < MOUSE_DIST * MOUSE_DIST) {
+            const dist = Math.sqrt(distSq);
+            const pull = (1 - dist / MOUSE_DIST) * 0.018;
+            p.vx += (dx / dist) * pull;
+            p.vy += (dy / dist) * pull;
+          }
+        }
+        // Gently damp back toward calm drift speed
+        p.vx += (p.baseVx - p.vx) * 0.025;
+        p.vy += (p.baseVy - p.vy) * 0.025;
+        p.x += p.vx;
+        p.y += p.vy;
+
+        if (p.x < -12) p.x = width + 12;
+        else if (p.x > width + 12) p.x = -12;
+        if (p.y < -12) p.y = height + 12;
+        else if (p.y > height + 12) p.y = -12;
+      }
+    }
+
+    const [lr, lg, lb] = palette.linkColor;
+    const linkDistSq = LINK_DIST * LINK_DIST;
+
+    // 1. Particle-to-particle links
+    ctx.lineWidth = 1;
+    for (let i = 0; i < particles.length; i++) {
+      const a = particles[i];
+      for (let j = i + 1; j < particles.length; j++) {
+        const b = particles[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < linkDistSq) {
+          const alpha = (1 - Math.sqrt(d2) / LINK_DIST) * palette.linkAlpha;
+          ctx.strokeStyle = `rgba(${lr}, ${lg}, ${lb}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 2. Mouse-to-particle constellation links & subtle cursor halo
+    const [mr, mg, mb] = palette.mouseColor;
+    const mouseDistSq = MOUSE_DIST * MOUSE_DIST;
+
+    if (pointer.active) {
+      const grad = ctx.createRadialGradient(
+        pointer.x,
+        pointer.y,
+        0,
+        pointer.x,
+        pointer.y,
+        110,
+      );
+      grad.addColorStop(0, palette.cursorHalo);
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 1.15;
+      for (const p of particles) {
+        const dx = pointer.x - p.x;
+        const dy = pointer.y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < mouseDistSq) {
+          const ratio = 1 - Math.sqrt(d2) / MOUSE_DIST;
+          const alpha = ratio * palette.mouseAlpha;
+          ctx.strokeStyle = `rgba(${mr}, ${mg}, ${mb}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(pointer.x, pointer.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 3. Draw nodes (brighten & gently grow nodes linked to cursor)
+    for (const p of particles) {
+      let boost = 0;
+      if (pointer.active) {
+        const dx = pointer.x - p.x;
+        const dy = pointer.y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < mouseDistSq) {
+          boost = 1 - Math.sqrt(d2) / MOUSE_DIST;
+        }
+      }
+      const [dr, dg, db] = p.accent ? palette.dotSecondary : palette.dotPrimary;
+      const alpha = Math.min(0.92, palette.dotAlpha + boost * 0.48);
+      ctx.fillStyle = `rgba(${dr}, ${dg}, ${db}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + boost * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  const tick = () => {
+    if (paused || document.hidden) {
+      rafId = 0;
+      return;
+    }
+    drawFrame(true);
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const start = () => {
+    if (!paused && !document.hidden && !rafId) {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  const stop = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+
+  const syncToggleUi = () => {
+    if (!toggleBtn) return;
+    toggleBtn.dataset.paused = String(paused);
+    toggleBtn.setAttribute('aria-label', paused ? '开启背景粒子连线' : '暂停背景粒子连线');
+    toggleBtn.title = paused ? '开启背景粒子连线' : '暂停背景粒子连线';
+  };
+
+  toggleBtn?.addEventListener('click', () => {
+    paused = !paused;
+    syncToggleUi();
+    if (paused) {
+      stop();
+      drawFrame(false);
+    } else {
+      start();
+    }
+  });
+
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType === 'touch') return;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+      if (paused) drawFrame(false);
+    },
+    { passive: true },
+  );
+
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (paused || e.pointerType === 'touch') return;
+      const cx = e.clientX;
+      const cy = e.clientY;
+      for (const p of particles) {
+        const dx = p.x - cx;
+        const dy = p.y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 1 && d2 < 210 * 210) {
+          const d = Math.sqrt(d2);
+          const push = (1 - d / 210) * 2.2;
+          p.vx += (dx / d) * push;
+          p.vy += (dy / d) * push;
+        }
+      }
+    },
+    { passive: true },
+  );
+
+  document.addEventListener('pointerleave', () => {
+    pointer.active = false;
+    if (paused) drawFrame(false);
+  });
+
+  window.addEventListener('blur', () => {
+    pointer.active = false;
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop();
+    else start();
+  });
+
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    syncPalette();
+    if (paused) drawFrame(false);
+  });
+
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 120);
+  });
+
+  syncToggleUi();
+  resize();
+  start();
 }
 
 /* ---------- 3D Perspective Tilt + Specular Highlight on Hero ---------- */
@@ -475,6 +783,7 @@ function initThemeToggle() {
       meta.content = target;
       try { localStorage.setItem('color-scheme', target); } catch {}
     }
+    if (refreshConstellationPalette) refreshConstellationPalette();
   };
 
   btn.addEventListener('click', () => {
@@ -518,6 +827,7 @@ function initThemeToggle() {
     if (e.key !== 'color-scheme') return;
     meta.content =
       e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'light dark';
+    if (refreshConstellationPalette) refreshConstellationPalette();
   });
 }
 
@@ -563,6 +873,7 @@ function initReveals() {
 renderRelease();
 initMirrorControls();
 initCopyButtons();
+initConstellationCanvas();
 initHeroTilt();
 initSpotlightCards();
 initScreenTabs();

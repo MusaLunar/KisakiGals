@@ -31,7 +31,7 @@
   --space-24: 112px;
 
   /* Layout */
-  --container-max: 1140px;
+  --container-max: 1220px;
   --nav-height: 60px;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -48,8 +48,9 @@
 
   /* Neutral Palette (Light White / Neutral Charcoal Dark) */
   --bg-canvas: light-dark(#f8f9fb, #0e1014);
-  --bg-surface: light-dark(#ffffff, #15181e);
-  --bg-surface-2: light-dark(#f2f4f8, #1b1f27);
+  --bg-surface: light-dark(rgba(255, 255, 255, 0.88), rgba(21, 24, 30, 0.86));
+  --bg-surface-solid: light-dark(#ffffff, #15181e);
+  --bg-surface-2: light-dark(rgba(242, 244, 248, 0.88), rgba(27, 31, 39, 0.88));
   --bg-glass: light-dark(rgba(255, 255, 255, 0.72), rgba(14, 16, 20, 0.72));
   --bg-pill: light-dark(rgba(255, 255, 255, 0.85), rgba(25, 29, 36, 0.85));
 

@@ -10,55 +10,82 @@
 
 <p>
   <a href="https://musalunar.github.io/KisakiGals/">
-    <img src="https://img.shields.io/badge/官方发布页-国内高速下载-0f6cbd?style=flat-square&logo=googlechrome&logoColor=white" alt="官方发布页" />
+    <img src="https://img.shields.io/badge/官方发布页-国内高速下载-0f6cbd?style=for-the-badge&logo=cloudflare&logoColor=white" alt="官方发布页（国内高速下载）" />
   </a>
   <a href="https://github.com/MusaLunar/KisakiGals/releases/latest">
-    <img src="https://img.shields.io/github/v/release/MusaLunar/KisakiGals?style=flat-square&color=0f6cbd&label=Release" alt="Latest Release" />
+    <img src="https://img.shields.io/badge/GitHub_Releases-立即获取-1f2328?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
   </a>
-  <a href="https://github.com/MusaLunar/KisakiGals/releases">
-    <img src="https://img.shields.io/github/downloads/MusaLunar/KisakiGals/total?style=flat-square&color=2e7d32&label=Downloads" alt="Downloads" />
+  <a href="CHANGELOG.md">
+    <img src="https://img.shields.io/badge/Changelog-更新日志-334155?style=for-the-badge&logo=keepachangelog&logoColor=white" alt="更新日志" />
   </a>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-AGPL--3.0-555555?style=flat-square" alt="License" />
+  <a href="docs/VIBE_CODING_PLUGIN_GUIDE.md">
+    <img src="https://img.shields.io/badge/Plugins-开发插件-475569?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="开发插件" />
   </a>
 </p>
 
 <p>
-  <a href="https://musalunar.github.io/KisakiGals/">🌐 官方发布页</a> ·
-  <a href="#-核心特性">✨ 核心特性</a> ·
-  <a href="#-界面预览">📸 界面预览</a> ·
-  <a href="#-下载与安装">📦 下载安装</a> ·
-  <a href="#-插件生态">🧩 插件生态</a> ·
-  <a href="#-从源码构建">🛠️ 源码构建</a> ·
-  <a href="#-致谢与许可">💙 致谢</a>
+  <a href="https://github.com/MusaLunar/KisakiGals/releases/latest">
+    <img src="https://img.shields.io/github/v/release/MusaLunar/KisakiGals?style=flat-square&color=0f6cbd&label=Release" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/MusaLunar/KisakiGals/releases">
+    <img src="https://img.shields.io/github/downloads/MusaLunar/KisakiGals/total?style=flat-square&color=157347&label=Downloads" alt="Downloads" />
+  </a>
+  <a href="https://github.com/MusaLunar/KisakiGals/stargazers">
+    <img src="https://img.shields.io/github/stars/MusaLunar/KisakiGals?style=flat-square&color=d97706&label=Stars" alt="GitHub Stars" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/Built_with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-AGPL--3.0-555555?style=flat-square" alt="AGPL-3.0 License" />
+  </a>
+</p>
+
+<p>
+  <a href="#核心特性">
+    <img src="https://img.shields.io/badge/-核心特性-2d333b?style=flat-square" alt="核心特性" />
+  </a>
+  <a href="#界面预览">
+    <img src="https://img.shields.io/badge/-界面预览-2d333b?style=flat-square" alt="界面预览" />
+  </a>
+  <a href="#下载与安装">
+    <img src="https://img.shields.io/badge/-下载与安装-2d333b?style=flat-square" alt="下载与安装" />
+  </a>
+  <a href="#插件生态">
+    <img src="https://img.shields.io/badge/-插件生态-2d333b?style=flat-square" alt="插件生态" />
+  </a>
+  <a href="#从源码构建">
+    <img src="https://img.shields.io/badge/-从源码构建-2d333b?style=flat-square" alt="从源码构建" />
+  </a>
+  <a href="#致谢与许可">
+    <img src="https://img.shields.io/badge/-致谢与许可-2d333b?style=flat-square" alt="致谢与许可" />
+  </a>
 </p>
 
 </div>
 
 ---
 
-## ✨ 核心特性
+## 核心特性
 
 | 模块 | 说明 |
 | :--- | :--- |
-| **🏠 主页与游戏库** | 聚光灯主推卡、本周/本月/总计时长概览、待玩清单与动态时间线；游戏库支持 2:3 封面网格与紧凑列表切换、多维筛选栏、批量管理、R18 隐私遮罩，拖入 `.exe` 或目录即可直接入库。 |
-| **🔎 九源元数据与全景百科** | 并行检索 **VNDB、Bangumi、月幕GAL、Hikarinagi、Steam、鲲Gal、TouchGal、DLsite、CnGal**，自动合并封面、评分与离线中文标签；提供 7 大工作台全景百科（资料 / 媒体画廊 / 动画 / 音乐 / 漫画 / 轻小说 / 站点发布页检索）。 |
-| **⏱️ 无感计时与游玩路径** | 秒级进程追踪，支持仅前台计时与运行时计时双模式，最小化至托盘照常记录；游戏内按 `F12` 截屏留念并撰写分支笔记，形成每部作品的专属时间线。 |
-| **🪟 取消游戏置顶与原生托盘** | 在作品详情页「…」菜单中按作品独立开关 **取消游戏置顶**（解决部分全屏游戏强制抢占顶层的问题，可选开启持续守护）；搭配原生 Win11 质感托盘右键弹窗，实时展示会话与最近游玩直启。 |
-| **💾 智能存档探测与原子备份** | 自动探测常见引擎存档目录，退出游戏后自动创建存档快照，恢复前强制留保护备份；采用相对路径与设备标识记录，便携目录整包拷贝即可跨设备自动重定位。 |
-| **📊 统计分析与 AI 助手** | 按周/月/全时段汇总游玩时段、星期分布、个人评分墙与偏好标签词云；支持接入 DeepSeek、OpenAI、通义、智谱及本地 Ollama 等模型，结合真实游玩数据生成总结与推荐。 |
-| **🧩 开放插件市场与 LE 转区** | 内置插件市场支持多镜像加速安装，也支持本地 `.zip` 导入（严格 Manifest v1 与 SHA-256 校验）；官方提供 [`locale-emulator`](plugins/locale-emulator) 插件，可在作品详情菜单按作开关转区启动。 |
-| **🎨 现代桌面质感与流畅体验** | Windows 11 Fluent 2 视觉体系，浅色净白与深色中性炭灰双外观随心切换，内置 **Source Han Sans（思源黑体）** 与低配流畅模式，开箱即用。 |
+| **主页与游戏库** | 聚光灯主推卡、本周 / 本月 / 总计时长概览、待玩清单与动态时间线；游戏库支持 2:3 封面网格与紧凑列表切换、多维筛选栏、批量管理、R18 隐私遮罩，拖入 `.exe` 或目录即可直接入库。 |
+| **九源元数据与全景百科** | 并行检索 **VNDB、Bangumi、月幕GAL、Hikarinagi、Steam、鲲Gal、TouchGal、DLsite、CnGal**，自动合并封面、评分与离线中文标签；提供 7 大工作台全景百科（资料 / 媒体画廊 / 动画 / 音乐 / 漫画 / 轻小说 / 站点发布页检索）。 |
+| **无感计时与游玩路径** | 秒级进程追踪，支持仅前台计时与运行时计时双模式，最小化至托盘照常记录；游戏内按 `F12` 截屏留念并撰写分支笔记，形成每部作品的专属时间线。 |
+| **取消游戏置顶与原生托盘** | 在作品详情页「…」菜单中按作品独立开关 **取消游戏置顶**（解决部分全屏游戏强制抢占顶层的问题，可选开启持续守护）；搭配原生 Win11 质感托盘右键弹窗，实时展示会话与最近游玩直启。 |
+| **智能存档探测与原子备份** | 自动探测常见引擎存档目录，退出游戏后自动创建存档快照，恢复前强制留保护备份；采用相对路径与设备标识记录，便携目录整包拷贝即可跨设备自动重定位。 |
+| **统计分析与 AI 助手** | 按周 / 月 / 全时段汇总游玩时段、星期分布、个人评分墙与偏好标签词云；支持接入 DeepSeek、OpenAI、通义、智谱及本地 Ollama 等模型，结合真实游玩数据生成总结与推荐。 |
+| **开放插件市场与 LE 转区** | 内置插件市场支持多镜像加速安装，也支持本地 `.zip` 导入（严格 Manifest v1 与 SHA-256 校验）；官方提供 [`locale-emulator`](plugins/locale-emulator) 插件，可在作品详情菜单按作开关转区启动。 |
+| **现代桌面质感与流畅体验** | Windows 11 Fluent 2 视觉体系，浅色净白与深色中性炭灰双外观随心切换，内置 **Source Han Sans（思源黑体）** 与低配流畅模式，开箱即用。 |
 
 ---
 
-## 📸 界面预览
+## 界面预览
 
 <div align="center">
   <img src="docs/screens/home.png" alt="主页总览" width="100%" />
   <br />
-  <sub>主页总览 · Spotlight 主推卡、KPI 统计与最近游玩货架</sub>
+  <sub>主页总览 · 聚光灯主推卡、游玩统计与最近游玩货架</sub>
 </div>
 
 <br />
@@ -88,9 +115,19 @@
 
 ---
 
-## 📦 下载与安装
+## 下载与安装
 
-> **国内用户推荐优先使用 [KisakiGals 官方产品发布页](https://musalunar.github.io/KisakiGals/)**，内置多条国内加速镜像与一键测速优选，也可直接前往 [GitHub Releases](https://github.com/MusaLunar/KisakiGals/releases) 下载。
+<p>
+  <a href="https://musalunar.github.io/KisakiGals/#download">
+    <img src="https://img.shields.io/badge/Windows_安装版-国内镜像高速下载-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 安装版（国内高速）" />
+  </a>
+  <a href="https://musalunar.github.io/KisakiGals/#download">
+    <img src="https://img.shields.io/badge/Windows_便携版-绿色免安装下载-157347?style=for-the-badge&logo=files&logoColor=white" alt="下载 Windows 便携版" />
+  </a>
+  <a href="https://github.com/MusaLunar/KisakiGals/releases">
+    <img src="https://img.shields.io/badge/GitHub_Releases-全部历史版本-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases 全部版本" />
+  </a>
+</p>
 
 | 版本形态 | 文件名 | 特点与适用场景 |
 | :--- | :--- | :--- |
@@ -98,25 +135,35 @@
 | **Windows 便携版** | `KisakiGals-1.2.1-portable.zip` | 绿色免安装，解压后运行 `kisakigals.exe`；数据库、封面、存档与插件均存放在同级 `data/` 目录，整包拷贝即可迁移。 |
 
 - **运行环境**：Windows 10 (1809) 及以上 64 位系统（Windows 11 可体验 Mica / Acrylic 窗口材质）；随包已内置 MSVC 运行库与思源黑体。
-- **使用小贴士**：
+- **使用提示**：
   - **搜索与筛选**：按 `Ctrl+F` / `Ctrl+K` 快速聚焦标题栏搜索框，在游戏库页直接实时过滤本地库。
   - **LE 转区启动**：在 **设置 → 插件与关于 → 浏览插件市场** 安装 **Locale Emulator 转区启动** 并配置本机 [`LEProc.exe`](https://github.com/xupefei/Locale-Emulator) 路径，随后在作品详情页右上角「…」菜单按作开关。
   - **取消游戏置顶**：在作品详情页右上角「…」菜单打开 **取消游戏置顶** 即可解除全屏强制置顶；可在 **设置 → 游戏与启动** 开启持续守护。
-  - **版本更新记录**：完整变更内容请查看 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
-## 🧩 插件生态
+## 插件生态
 
-KisakiGals 支持通过内置插件市场在线安装或导入本地 `.zip` 插件包，欢迎社区开发者共同扩展玩法：
+KisakiGals 支持通过内置插件市场在线安装或导入本地 `.zip` 插件包，欢迎社区开发者共同扩展功能：
 
-- **零基础 AI 辅助开发（人类阅读）**：[Vibe Coding 插件实战指南](docs/VIBE_CODING_PLUGIN_GUIDE.md)
-- **插件协议与市场发布规范（AI / 开发者查阅）**：[插件开发技术规范](docs/PLUGIN_DEVELOPMENT.md)
-- **官方插件仓库目录**：[`plugins/`](plugins/index.json)（已收录 [`locale-emulator`](plugins/locale-emulator) 转区插件）
+<p>
+  <a href="docs/VIBE_CODING_PLUGIN_GUIDE.md">
+    <img src="https://img.shields.io/badge/Vibe_Coding_指南-零基础用_AI_开发插件-0f6cbd?style=for-the-badge&logo=gitbook&logoColor=white" alt="Vibe Coding 插件开发指南" />
+  </a>
+  <a href="docs/PLUGIN_DEVELOPMENT.md">
+    <img src="https://img.shields.io/badge/Plugin_Spec-插件协议与分发规范-334155?style=for-the-badge&logo=markdown&logoColor=white" alt="插件开发技术规范" />
+  </a>
+  <a href="plugins/index.json">
+    <img src="https://img.shields.io/badge/Marketplace-官方插件索引-1f2328?style=for-the-badge&logo=json&logoColor=white" alt="官方插件索引" />
+  </a>
+  <a href="plugins/locale-emulator">
+    <img src="https://img.shields.io/badge/Official_Plugin-Locale_Emulator_转区-475569?style=for-the-badge&logo=googletranslate&logoColor=white" alt="Locale Emulator 官方插件" />
+  </a>
+</p>
 
 ---
 
-## 🛠️ 从源码构建
+## 从源码构建
 
 需要 **Flutter 3.x**、**Visual Studio 2022（C++ 桌面开发工作负载）**；如需打包安装向导另需 **Inno Setup 6**。
 
@@ -126,11 +173,21 @@ flutter build windows --release
 powershell -File tool/package.ps1 -Version 1.2.1
 ```
 
-工程目录结构与分层说明见 [DIRECTORY.md](DIRECTORY.md)。
+<p>
+  <a href="DIRECTORY.md">
+    <img src="https://img.shields.io/badge/Architecture-工程目录与架构说明-334155?style=flat-square&logo=diagramsdotnet&logoColor=white" alt="工程目录与架构说明" />
+  </a>
+  <a href="docs/OVERVIEW_AND_DESIGN.md">
+    <img src="https://img.shields.io/badge/Design-功能概览与设计规范-475569?style=flat-square&logo=fluentd&logoColor=white" alt="功能概览与设计规范" />
+  </a>
+  <a href="https://github.com/MusaLunar/KisakiGals/issues">
+    <img src="https://img.shields.io/badge/Issues-反馈问题与建议-0f6cbd?style=flat-square&logo=github&logoColor=white" alt="反馈问题与建议" />
+  </a>
+</p>
 
 ---
 
-## 💙 致谢与许可
+## 致谢与许可
 
 ### 开源参考
 
@@ -154,5 +211,5 @@ powershell -File tool/package.ps1 -Version 1.2.1
 ---
 
 <div align="center">
-  <sub>Made with Flutter &amp; ♥ · KisakiGals v1.2.1</sub>
+  <sub>KisakiGals v1.2.1 · Built with Flutter for Windows</sub>
 </div>
