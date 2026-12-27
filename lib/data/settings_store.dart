@@ -160,11 +160,29 @@ class SettingsStore {
         .firstWhere((e) => e.id == s, orElse: () => ThemeModePref.system);
   }
 
+  /// 单作 Magpie 超分开关（`game.magpie_enabled_<id>`）
+  static String magpieEnabledKey(int gameId) => 'game.magpie_enabled_$gameId';
+
+  /// 单作 Magpie 超分档位覆写（`game.magpie_preset_<id>`，空串表示跟随插件默认）
+  static String magpiePresetKey(int gameId) => 'game.magpie_preset_$gameId';
+
   Future<bool> disableTopmostForGame(int gameId) =>
       getBool(disableTopmostKey(gameId), def: false);
 
   Future<void> setDisableTopmostForGame(int gameId, bool value) =>
       setBool(disableTopmostKey(gameId), value);
+
+  Future<bool> magpieEnabledForGame(int gameId) =>
+      getBool(magpieEnabledKey(gameId), def: false);
+
+  Future<void> setMagpieEnabledForGame(int gameId, bool value) =>
+      setBool(magpieEnabledKey(gameId), value);
+
+  Future<String> magpiePresetForGame(int gameId) =>
+      getString(magpiePresetKey(gameId), '');
+
+  Future<void> setMagpiePresetForGame(int gameId, String presetId) =>
+      setString(magpiePresetKey(gameId), presetId.trim());
 
   Future<bool> keepDisableTopmost() =>
       getBool(kKeepDisableTopmost, def: false);

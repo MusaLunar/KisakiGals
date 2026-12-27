@@ -310,6 +310,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('KisakiGals 插件市场'), findsOneWidget);
     expect(find.text('Locale Emulator 转区启动'), findsOneWidget);
+    expect(find.text('Magpie 无头超分引擎'), findsOneWidget);
     expect(find.text('久坐提醒'), findsNothing);
     await tester.tap(find.text('关闭').last);
     await tester.pumpAndSettle();

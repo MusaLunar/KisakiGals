@@ -1,0 +1,112 @@
+name: Build & Publish Official Plugins
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/magpie-upscaler/**'
+      - 'plugins/locale-emulator/**'
+      - 'plugins/scripts/**'
+      - '.github/workflows/build-plugins.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: official-plugins
+  cancel-in-progress: false
+
+jobs:
+  build-plugins:
+    runs-on: windows-2025-vs2026
+    env:
+      MAGPIE_TAG: v0.13.0
+      PLUGINS_RELEASE_TAG: plugins-v1
+
+    steps:
+      - name: Checkout KisakiGals
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Conan
+        run: pip install conan
+
+      - name: Checkout upstream Blinue/Magpie
+        run: |
+          git clone --depth 1 --branch $env:MAGPIE_TAG https://github.com/Blinue/Magpie.git ../Magpie
+
+      - name: Cache Conan dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: magpie-conan-${{ env.MAGPIE_TAG }}-x64-msvc
+
+      - name: Build headless MagpieCoreHost.exe and package magpie-upscaler
+        run: |
+          python plugins/magpie-upscaler/native/build_in_magpie.py `
+            --magpie-dir ../Magpie `
+            --repo-root . `
+            --out-zip build_plugins/magpie-upscaler-1.0.0.zip `
+            --platform x64
+
+      - name: Package self-contained Locale Emulator v2.0.0 plugin
+        run: |
+          python plugins/scripts/sync_plugins_registry.py pack-le `
+            --repo-root . `
+            --out-zip build_plugins/locale-emulator-2.0.0.zip
+
+      - name: Generate SHA256SUMS.txt and sync plugin registry metadata
+        run: |
+          python plugins/scripts/sync_plugins_registry.py sync `
+            --repo-root . `
+            --repo "${{ github.repository }}" `
+            --release-tag "$env:PLUGINS_RELEASE_TAG" `
+            --le-meta build_plugins/locale-emulator-2.0.0.meta.json `
+            --mp-meta build_plugins/magpie-upscaler-1.0.0.meta.json `
+            --sums-out build_plugins/SHA256SUMS.txt `
+            --copy-le-zip build_plugins/locale-emulator-2.0.0.zip
+
+      - name: Upload built plugin artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-plugins-x64
+          path: |
+            build_plugins/locale-emulator-2.0.0.zip
+            build_plugins/magpie-upscaler-1.0.0.zip
+            build_plugins/SHA256SUMS.txt
+
+      - name: Publish plugin binaries to GitHub Release (${{ env.PLUGINS_RELEASE_TAG }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:PLUGINS_RELEASE_TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:PLUGINS_RELEASE_TAG `
+              build_plugins/locale-emulator-2.0.0.zip `
+              build_plugins/magpie-upscaler-1.0.0.zip `
+              build_plugins/SHA256SUMS.txt `
+              --clobber
+          } else {
+            gh release create $env:PLUGINS_RELEASE_TAG `
+              build_plugins/locale-emulator-2.0.0.zip `
+              build_plugins/magpie-upscaler-1.0.0.zip `
+              build_plugins/SHA256SUMS.txt `
+              --title "Official Plugins (Self-Contained Runtimes)" `
+              --notes "Automated self-contained plugin packages for KisakiGals: Locale Emulator v2.0.0 (LGPL-3.0) and headless Magpie.Core v1.0.0 (GPL-3.0)."
+          }
+
+      - name: Commit synced plugin index back to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins/index.json plugins/locale-emulator.json plugins/magpie-upscaler.json plugins/dist/locale-emulator-2.0.0.zip
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "chore(plugins): sync built plugin checksums and index [skip ci]"
+            git push
+          }

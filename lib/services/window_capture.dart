@@ -172,13 +172,21 @@ class WindowCaptureService {
     'INSERT': 0x2D,
   };
 
-  /// 将键名（如 `'F12'` / `'PrintScreen'`）解析为 Win32 Virtual-Key code。
+  /// 将键名（如 `'F12'` / `'PrintScreen'` / `'A'`）解析为 Win32 Virtual-Key code。
   static int? virtualKeyForName(String name) {
     final trimmed = name.trim().toUpperCase();
     if (trimmed.isEmpty || trimmed == 'DISABLED' || trimmed == 'NONE') {
       return null;
     }
-    return _vkMap[trimmed];
+    final mapped = _vkMap[trimmed];
+    if (mapped != null) return mapped;
+    if (trimmed.length == 1) {
+      final code = trimmed.codeUnitAt(0);
+      if ((code >= 0x41 && code <= 0x5A) || (code >= 0x30 && code <= 0x39)) {
+        return code;
+      }
+    }
+    return null;
   }
 
   /// 检查指定 Win32 虚拟键当前是否处于按下状态。
@@ -188,25 +196,101 @@ class WindowCaptureService {
     return (state & 0x8000) != 0;
   }
 
+  /// 检查组合热键（如 `'Win+Alt+A'` / `'Alt+Shift+A'` / `'Ctrl+Alt+M'` / `'F11'`）当前是否按下。
+  static bool isHotkeyChordDown(String chord) {
+    if (!Platform.isWindows) return false;
+    final cleaned = chord.trim().toUpperCase();
+    if (cleaned.isEmpty || cleaned == 'DISABLED' || cleaned == 'NONE') {
+      return false;
+    }
+    final parts = cleaned
+        .split('+')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return false;
+
+    var needWin = false;
+    var needAlt = false;
+    var needCtrl = false;
+    var needShift = false;
+    int? mainVk;
+
+    for (final token in parts) {
+      switch (token) {
+        case 'WIN':
+        case 'META':
+        case 'SUPER':
+          needWin = true;
+        case 'ALT':
+          needAlt = true;
+        case 'CTRL':
+        case 'CONTROL':
+          needCtrl = true;
+        case 'SHIFT':
+          needShift = true;
+        default:
+          mainVk = virtualKeyForName(token);
+      }
+    }
+    if (mainVk == null) return false;
+    if (!isVirtualKeyDown(mainVk)) return false;
+
+    if (needWin && !(isVirtualKeyDown(0x5B) || isVirtualKeyDown(0x5C))) {
+      return false;
+    }
+    if (needAlt && !isVirtualKeyDown(0x12)) return false;
+    if (needCtrl && !isVirtualKeyDown(0x11)) return false;
+    if (needShift && !isVirtualKeyDown(0x10)) return false;
+    return true;
+  }
+
   /// 查找属于 [pids] 集合的最前端可见非最小化游戏窗口句柄。
-  static Pointer<Void>? findGameWindow(Set<int> pids) {
+  /// 可通过 [minWidth]/[minHeight] 过滤小尺寸启动器弹窗（如 Magpie 超分传 400×300）。
+  static Pointer<Void>? findGameWindow(
+    Set<int> pids, {
+    int minWidth = 120,
+    int minHeight = 80,
+  }) {
     if (!Platform.isWindows || pids.isEmpty) return null;
 
     final fg = _getForegroundWindow();
-    if (fg != nullptr && _matchesVisibleGameWindow(fg, pids)) {
+    if (fg != nullptr &&
+        _matchesVisibleGameWindow(
+          fg,
+          pids,
+          minWidth: minWidth,
+          minHeight: minHeight,
+        )) {
       return fg;
     }
 
     var hwnd = _getTopWindow(nullptr);
     var guard = 0;
     while (hwnd != nullptr && guard < 1500) {
-      if (_matchesVisibleGameWindow(hwnd, pids)) {
+      if (_matchesVisibleGameWindow(
+        hwnd,
+        pids,
+        minWidth: minWidth,
+        minHeight: minHeight,
+      )) {
         return hwnd;
       }
       hwnd = _getWindow(hwnd, _gwHwndNext);
       guard++;
     }
     return null;
+  }
+
+  /// 返回属于 [pids] 的可见窗口原始 HWND 整型地址（供 MagpieCoreHost IPC 使用）。
+  static int? findGameWindowHandle(
+    Set<int> pids, {
+    int minWidth = 400,
+    int minHeight = 300,
+  }) {
+    final ptr = findGameWindow(pids, minWidth: minWidth, minHeight: minHeight);
+    if (ptr == null || ptr == nullptr) return null;
+    return ptr.address;
   }
 
   /// 安全移除属于 [pids] 的所有可见游戏顶层窗口的 `WS_EX_TOPMOST`（置顶）标志。
@@ -259,7 +343,12 @@ class WindowCaptureService {
     }
   }
 
-  static bool _matchesVisibleGameWindow(Pointer<Void> hwnd, Set<int> pids) {
+  static bool _matchesVisibleGameWindow(
+    Pointer<Void> hwnd,
+    Set<int> pids, {
+    int minWidth = 120,
+    int minHeight = 80,
+  }) {
     if (hwnd == nullptr) return false;
     final pid = _windowPid(hwnd);
     if (!pids.contains(pid)) return false;
@@ -269,7 +358,7 @@ class WindowCaptureService {
       if (_getClientRect(hwnd, rc) == 0) return false;
       final w = rc.ref.right - rc.ref.left;
       final h = rc.ref.bottom - rc.ref.top;
-      return w >= 120 && h >= 80;
+      return w >= minWidth && h >= minHeight;
     } finally {
       calloc.free(rc);
     }

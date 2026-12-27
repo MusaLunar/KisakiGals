@@ -40,11 +40,13 @@ class GameLauncher {
 
   /// 启动游戏。
   /// [exePath] 可执行文件；[directory] 工作目录（空则用 exe 父目录）；
-  /// [localeEmulatorPath] 非空时用 LE 转区启动（日文游戏防乱码）。
+  /// [localeEmulatorPath] 非空时用 LE 转区启动（日文游戏防乱码）；
+  /// [localeEmulatorProfileGuid] 非空时通过 `-runas <GUID>` 指定 LEConfig.xml 区域配置。
   static Future<LaunchResult> launch(
     String exePath, {
     String directory = '',
     String localeEmulatorPath = '',
+    String localeEmulatorProfileGuid = '',
   }) async {
     if (_launching) {
       return const LaunchResult(ok: false, message: '正在启动中，请稍候…');
@@ -56,8 +58,12 @@ class GameLauncher {
       if (_generation == myGeneration) _launching = false;
     });
     try {
-      return await _doLaunch(exePath,
-          directory: directory, localeEmulatorPath: localeEmulatorPath);
+      return await _doLaunch(
+        exePath,
+        directory: directory,
+        localeEmulatorPath: localeEmulatorPath,
+        localeEmulatorProfileGuid: localeEmulatorProfileGuid,
+      );
     } finally {
       safety.cancel();
       if (_generation == myGeneration) _launching = false;
@@ -68,6 +74,7 @@ class GameLauncher {
     String exePath, {
     required String directory,
     required String localeEmulatorPath,
+    required String localeEmulatorProfileGuid,
   }) async {
     final exe = File(exePath.replaceAll('/', r'\'));
     if (!exe.existsSync()) {
@@ -84,13 +91,14 @@ class GameLauncher {
       final leFile = File(le);
       if (!leFile.existsSync()) {
         return const LaunchResult(
-            ok: false, message: '未找到 Locale Emulator（LEProc.exe），请在设置中重新指定路径');
+            ok: false, message: '未找到 Locale Emulator（LEProc.exe），请在插件设置中检查或重新安装插件');
       }
       try {
-        // LE 的唯一参数是目标 exe 绝对路径（转区配置来自 LE 自身首个 Profile）
+        final guid = localeEmulatorProfileGuid.trim();
+        final leArgs = guid.isNotEmpty ? ['-runas', guid, absExe] : [absExe];
         final r = await Process.run(
           leFile.absolute.path,
-          [absExe],
+          leArgs,
           workingDirectory: workDir,
           runInShell: false,
           includeParentEnvironment: true,

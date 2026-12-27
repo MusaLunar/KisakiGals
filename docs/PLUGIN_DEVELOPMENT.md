@@ -22,7 +22,7 @@ KisakiGals 移除硬编码内置插件后，插件统一通过以下两种方式
 官方聚合目录 (Registry Repo: MusaLunar/KisakiGals → plugins/)
   └─ GitHub Actions 自动审查 / 校验
        ├─ 1) manifest Schema v1 校验（id/SemVer/minAppVersion/权限白名单）
-       ├─ 2) downloadUrl 连通性探测 + 体积上限检查（<= 32 MB）
+       ├─ 2) downloadUrl 连通性探测 + 体积上限检查（<= 96 MB / 2048 文件）
        └─ 3) 自动计算/比对制品 SHA-256 哈希，防止上游资产被篡改
        ↓ PR 合并后触发 CI 构建
 静态元数据发布 (GitHub Raw / jsDelivr CDN / GitHub Pages)
@@ -37,7 +37,7 @@ KisakiGals 移除硬编码内置插件后，插件统一通过以下两种方式
 - **按单插件拆分清单文件（`plugins/<id>.json`）**：开发者的 PR 只修改各自插件文件，由 CI 统一汇总生成全量 `index.json`，彻底避免多人同时提 PR 时的 `plugins.json` 合并冲突。
 - **CI 锁定 `sha256` 与 `sizeBytes`**：CI 在审查和构建阶段从 Release 拉取制品计算真实 SHA-256 写入 `index.json`；客户端下载后强校验摘要，即使经由第三方 GitHub 加速代理站传输也无法注入恶意字节。
 - **多加速源自动回退**：宿主客户端支持 `智能优选（auto）`、`GitHub 直连（direct）`、`ghfast.top`、`gh-proxy.com`、`jsDelivr CDN` 五种下载策略；对 `raw.githubusercontent.com` 自动重写为 `cdn.jsdelivr.net/gh/...` 静态加速节点。
-- **本地离线精选兜底**：当网络隔离或聚合仓库暂未发布时，客户端内置精选目录仍可直接体验与按需安装基础插件（如「Locale Emulator 转区启动」`locale-emulator`）。
+- **本地离线精选兜底**：当网络隔离或聚合仓库暂未发布时，客户端内置精选目录仍可直接体验与按需安装官方插件（如「Locale Emulator 转区启动」`locale-emulator` 与「Magpie 无头超分引擎」`magpie-upscaler`）。
 
 ---
 
@@ -52,10 +52,11 @@ my-plugin-1.0.0.zip
 ├── manifest.json       # 必填：插件元数据、权限、设置项与钩子定义
 ├── main.js             # 必填（或 manifest.entry 指定）：入口脚本
 ├── README.md           # 可选：说明文档
-└── assets/             # 可选：图标或附加静态资源（总解压体积 <= 32 MB）
+├── runtime/            # 可选：随包自包含运行时或着色器资源
+└── assets/             # 可选：图标或附加静态资源（总解压体积 <= 96 MB）
 ```
 
-> 安全限制：压缩包内文件总数不得超过 **512** 个，总解压体积不超过 **32 MB**；严禁任何包含 `..`、盘符 `:` 或前导 `/` `\` 的路径（宿主在解码与写盘双阶段拦截 Zip Slip）。
+> 安全限制：压缩包内文件总数不得超过 **2048** 个，总解压体积不超过 **96 MB**；严禁任何包含 `..`、盘符 `:` 或前导 `/` `\` 的路径（宿主在解码与写盘双阶段拦截 Zip Slip）。
 
 ### 2.2 轻量单文件 `.js` 插件
 
@@ -106,8 +107,9 @@ my-plugin-1.0.0.zip
 | --- | --- | --- |
 | `key` | `string` | 配置键名，宿主持久化为 `plugin.<id>.<key>` |
 | `label` | `string` | 设置行左侧 / 控件旁展示标签 |
-| `type` | `string` | `int`（数字微调框 `NumberBox`）、`bool`（开关 `ToggleSwitch`）或 `string`（文本框 `TextBox`） |
+| `type` | `string` | `int`（数字微调框 `NumberBox`）、`bool`（开关 `ToggleSwitch`）、`string`（文本框 `TextBox`）或 `select`（下拉选择框 `ComboBox`） |
 | `default` | `any` | 默认值（兼容旧字段 `def`） |
+| `options` | `object[]` | 当 `type == "select"` 时生效的选项数组，每项为 `{ "value": "...", "label": "..." }` |
 | `min` / `max` | `number` | 当 `type == "int"` 时生效的取值范围约束 |
 | `description` | `string` | 可选辅助说明 |
 
@@ -122,43 +124,54 @@ my-plugin-1.0.0.zip
 
 ---
 
-## 4. 完整开发示例：Locale Emulator 转区启动插件（`locale-emulator`）
+## 4. 官方自包含插件示例：`locale-emulator` v2.0.0 与 `magpie-upscaler` v1.0.0
 
-> 上游原项目：[xupefei/Locale-Emulator](https://github.com/xupefei/Locale-Emulator)（以插件形式配置 `LEProc.exe` 路径与回退策略，并在 KisakiGals 游戏详情页「…」菜单中按作品控制 LE 转区开关）。
+> 上游原项目：[xupefei/Locale-Emulator](https://github.com/xupefei/Locale-Emulator)（v2.5.0.1 最小运行时随包内置，支持开箱即用并在详情页「…」菜单控制单作转区开关）与 [Blinue/Magpie](https://github.com/Blinue/Magpie)（由 GitHub Actions 编译纯无头 `MagpieCoreHost.exe` + 全套 `effects/` 着色器并随包分发）。
 
-### 4.1 `manifest.json`
+### 4.1 `manifest.json`（以 `locale-emulator` v2.0.0 为例）
 
 ```json
 {
   "schemaVersion": 1,
   "id": "locale-emulator",
   "name": "Locale Emulator 转区启动",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": "xupefei / KisakiGals",
-  "description": "基于 Locale Emulator (LEProc.exe) 的日文及非 Unicode 游戏转区启动插件；可在游戏详情界面「…」菜单内按作品开启转区开关",
+  "description": "开箱即用的 Locale Emulator 日文/繁中/韩文转区启动插件：内置官方 v2.5.0.1 最小运行时，安装即用无需外部配置；详情页「…」菜单按作品开启",
   "homepage": "https://github.com/xupefei/Locale-Emulator",
   "repository": "https://github.com/xupefei/Locale-Emulator",
   "license": "LGPL-3.0",
-  "minAppVersion": "1.1.0",
+  "minAppVersion": "1.2.1",
   "entry": "main.js",
   "packageType": "zip",
   "category": "启动与转区",
-  "tags": ["Locale Emulator", "LE", "转区", "日文", "LEProc"],
+  "tags": ["Locale Emulator", "LE", "转区", "日文", "LEProc", "免配置"],
   "permissions": ["process.launch", "settings.storage", "library.read", "notifications"],
   "settings": [
     {
+      "key": "locale_profile",
+      "label": "默认转区区域",
+      "type": "select",
+      "default": "ja-JP",
+      "options": [
+        { "value": "ja-JP", "label": "日语 (日本 · Shift-JIS)" },
+        { "value": "zh-TW", "label": "繁体中文 (台湾 · Big5)" },
+        { "value": "ko-KR", "label": "韩语 (韩国 · EUC-KR)" }
+      ],
+      "description": "使用插件内置 LE 运行时生效的目标系统区域配置"
+    },
+    {
       "key": "le_path",
-      "label": "LEProc.exe 路径",
+      "label": "自定义 LEProc.exe 路径（可选）",
       "type": "string",
       "default": "",
-      "description": "指向 Locale Emulator 安装目录中的 LEProc.exe（原项目：https://github.com/xupefei/Locale-Emulator）"
+      "description": "留空自动使用随插件打包的内置 Locale Emulator 运行时"
     },
     {
       "key": "fallback_normal",
-      "label": "路径缺失时回退普通启动",
+      "label": "运行时异常时回退普通启动",
       "type": "bool",
-      "default": true,
-      "description": "未配置有效 LEProc.exe 时提示并回退普通启动"
+      "default": true
     }
   ],
   "hooks": [

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app_services.dart';
 import '../../core/constants.dart';
 import '../../core/utils.dart' show fmtDateTime;
 import '../../data/settings_store.dart';
@@ -20,6 +21,7 @@ import '../../services/auto_backup_scheduler.dart';
 import '../../services/autostart.dart';
 import '../../services/cloud_sync.dart';
 import '../../services/kungal_oauth.dart';
+import '../../services/magpie_service.dart';
 import '../../services/plugin_system.dart';
 import '../../services/update_checker.dart';
 import '../../services/upload/upload.dart';
@@ -3315,9 +3317,99 @@ class _PluginsAndAboutSectionState
     ctrl.dispose();
     if (saved == null) return;
     await tryAppServices()?.plugins.setConfig(plugin.id, setting.key, saved);
+    if (plugin.id == kMagpiePluginId && setting.key == 'hotkey') {
+      tryAppServices()?.tracker.syncHotkeys();
+    }
     if (!mounted) return;
     setState(() {});
     showNotice('已保存「${setting.label}」');
+  }
+
+  Future<void> _importMagpiePresets() async {
+    final services = tryAppServices();
+    if (services == null) {
+      showNotice('应用服务未初始化，无法导入超分预设', error: true);
+      return;
+    }
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+      dialogTitle: '选择 Magpie ScalingModes.json 配置文件',
+    );
+    final path = picked?.files.single.path;
+    if (path == null || path.isEmpty) return;
+    final res =
+        await MagpiePresetCatalog.importCustomTemplate(services.plugins, path);
+    if (!mounted) return;
+    setState(() {});
+    showNotice(res.message, error: !res.ok);
+  }
+
+  Future<void> _resetMagpiePresets() async {
+    final services = tryAppServices();
+    if (services == null) return;
+    await MagpiePresetCatalog.resetCustomTemplate(services.plugins);
+    if (!mounted) return;
+    setState(() {});
+    showNotice('已恢复插件内置 Galgame 超分预设模板');
+  }
+
+  List<PluginSettingOption> _resolveSelectOptions(
+    InstalledPlugin plugin,
+    PluginSetting setting,
+  ) {
+    final services = tryAppServices();
+    if (plugin.id == kMagpiePluginId &&
+        setting.key == 'default_preset' &&
+        services != null) {
+      final presets = MagpiePresetCatalog.loadForPlugin(services.plugins);
+      if (presets.isNotEmpty) {
+        return [
+          for (final preset in presets)
+            PluginSettingOption(
+              value: preset.id,
+              label: preset.title,
+            ),
+        ];
+      }
+    }
+    return setting.options;
+  }
+
+  String _pluginSubtitle(InstalledPlugin p, AppServices? services) {
+    final lines = <String>[
+      if (p.description.isNotEmpty) p.description,
+      'ID: ${p.id}  /  作者: ${p.author}',
+      if (p.permissions.isNotEmpty)
+        '权限: ${p.permissions.map((perm) => kPluginPermissionLabels[perm] ?? perm).join(' / ')}',
+    ];
+    if (p.id == kLocaleEmulatorPluginId && services != null) {
+      final customPath = (p.config['le_path'] ?? '').toString().trim();
+      final bundled = services.plugins.bundledLocaleEmulatorPath(p);
+      if (customPath.isEmpty && bundled != null) {
+        lines.add('运行时: 内置 Locale Emulator 2.5.0.1（开箱即用）');
+      }
+    }
+    if (p.id == kMagpiePluginId && services != null) {
+      final presets = MagpiePresetCatalog.loadForPlugin(services.plugins);
+      final isCustom = MagpiePresetCatalog.hasCustomTemplate(services.plugins);
+      lines.add(
+        '预设模板: ${isCustom ? '自定义 ScalingModes.json' : '内置 Galgame 模板'}（${presets.length} 套）',
+      );
+    }
+    for (final s in p.settings) {
+      if (s.type == PluginSettingType.string_) {
+        final raw = (p.config[s.key] ?? '').toString().trim();
+        if (p.id == kLocaleEmulatorPluginId &&
+            s.key == 'le_path' &&
+            raw.isEmpty &&
+            services?.plugins.bundledLocaleEmulatorPath(p) != null) {
+          continue;
+        }
+        lines.add('${s.label}: ${raw.isEmpty ? '未配置' : raw}');
+      }
+    }
+    return lines.join('\n');
   }
 
   @override
@@ -3416,58 +3508,120 @@ class _PluginsAndAboutSectionState
                 _SettingRow(
                   title:
                       '${p.name} v${p.version}（${p.installSource == 'marketplace' ? '市场' : 'ZIP'}）',
-                  subtitle: [
-                    if (p.description.isNotEmpty) p.description,
-                    'ID: ${p.id}  /  作者: ${p.author}',
-                    if (p.permissions.isNotEmpty)
-                      '权限: ${p.permissions.map((perm) => kPluginPermissionLabels[perm] ?? perm).join(' / ')}',
-                    for (final s in p.settings)
-                      if (s.type == PluginSettingType.string_)
-                        '${s.label}: ${(p.config[s.key] ?? '').toString().trim().isEmpty ? '未配置' : p.config[s.key]}',
-                  ].join('\n'),
+                  subtitle: _pluginSubtitle(p, services),
                   trailing: Wrap(
                     spacing: 10,
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (p.id == kMagpiePluginId && services != null) ...[
+                        () {
+                          final rt = services.plugins.resolveMagpieRuntime();
+                          return FluentStatusPill.label(
+                            label: rt.runtimeReady ? '无头内核就绪' : '等待核心文件',
+                            icon: rt.runtimeReady
+                                ? FluentIcons.checkmark_circle_16_regular
+                                : FluentIcons.info_16_regular,
+                            color: rt.runtimeReady
+                                ? theme.successInk
+                                : theme.dangerInk,
+                          );
+                        }(),
+                        Button(
+                          key: const ValueKey('magpie_import_presets_btn'),
+                          onPressed: _importMagpiePresets,
+                          child: const Text('导入 ScalingModes.json…'),
+                        ),
+                        if (MagpiePresetCatalog.hasCustomTemplate(
+                            services.plugins))
+                          Button(
+                            key: const ValueKey('magpie_reset_presets_btn'),
+                            onPressed: _resetMagpiePresets,
+                            child: const Text('恢复默认预设'),
+                          ),
+                      ],
                       for (final s in p.settings)
-                        if (s.type == PluginSettingType.string_) ...[
+                        if (s.type == PluginSettingType.select_) ...[
+                          () {
+                            final options = _resolveSelectOptions(p, s);
+                            if (options.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            final rawVal =
+                                (p.config[s.key] ?? s.def ?? '').toString();
+                            final selected = options.any((o) => o.value == rawVal)
+                                ? rawVal
+                                : options.first.value;
+                            return Tooltip(
+                              message: s.description.isNotEmpty
+                                  ? '${s.label}：${s.description}'
+                                  : s.label,
+                              child: SizedBox(
+                                width: s.key == 'default_preset' ? 236 : 186,
+                                child: ComboBox<String>(
+                                  key: ValueKey('plugin_select_${p.id}_${s.key}'),
+                                  isExpanded: true,
+                                  value: selected,
+                                  items: [
+                                    for (final opt in options)
+                                      ComboBoxItem<String>(
+                                        value: opt.value,
+                                        child: Text(
+                                          opt.label,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (v) async {
+                                    if (v == null) return;
+                                    await tryAppServices()
+                                        ?.plugins
+                                        .setConfig(p.id, s.key, v);
+                                    if (p.id == kMagpiePluginId &&
+                                        s.key == 'hotkey') {
+                                      tryAppServices()?.tracker.syncHotkeys();
+                                    }
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                              ),
+                            );
+                          }(),
+                        ] else if (s.type == PluginSettingType.string_) ...[
                           if (s.key.contains('path'))
-                            FluentStatusPill.label(
-                              label: (p.config[s.key] ?? '')
-                                      .toString()
-                                      .trim()
-                                      .isEmpty
-                                  ? '未配置'
-                                  : (File((p.config[s.key] ?? '')
-                                              .toString()
-                                              .trim())
-                                          .existsSync()
-                                      ? '路径有效'
-                                      : '路径无效'),
-                              icon: (p.config[s.key] ?? '')
-                                      .toString()
-                                      .trim()
-                                      .isEmpty
-                                  ? FluentIcons.info_16_regular
-                                  : (File((p.config[s.key] ?? '')
-                                              .toString()
-                                              .trim())
-                                          .existsSync()
-                                      ? FluentIcons.checkmark_circle_16_regular
-                                      : FluentIcons.error_circle_16_regular),
-                              color: (p.config[s.key] ?? '')
-                                      .toString()
-                                      .trim()
-                                      .isEmpty
-                                  ? null
-                                  : (File((p.config[s.key] ?? '')
-                                              .toString()
-                                              .trim())
-                                          .existsSync()
-                                      ? theme.successInk
-                                      : theme.dangerInk),
-                            ),
+                            () {
+                              final rawPath =
+                                  (p.config[s.key] ?? '').toString().trim();
+                              final bundledLe = (p.id == kLocaleEmulatorPluginId &&
+                                      s.key == 'le_path')
+                                  ? services?.plugins
+                                      .bundledLocaleEmulatorPath(p)
+                                  : null;
+                              if (rawPath.isEmpty && bundledLe != null) {
+                                return FluentStatusPill.label(
+                                  label: '内置核心就绪',
+                                  icon: FluentIcons.checkmark_circle_16_regular,
+                                  color: theme.successInk,
+                                );
+                              }
+                              final exists =
+                                  rawPath.isNotEmpty && File(rawPath).existsSync();
+                              return FluentStatusPill.label(
+                                label: rawPath.isEmpty
+                                    ? '未配置'
+                                    : (exists ? '路径有效' : '路径无效'),
+                                icon: rawPath.isEmpty
+                                    ? FluentIcons.info_16_regular
+                                    : (exists
+                                        ? FluentIcons.checkmark_circle_16_regular
+                                        : FluentIcons.error_circle_16_regular),
+                                color: rawPath.isEmpty
+                                    ? null
+                                    : (exists
+                                        ? theme.successInk
+                                        : theme.dangerInk),
+                              );
+                            }(),
                           Button(
                             key: ValueKey('plugin_pick_${p.id}_${s.key}'),
                             onPressed: () => _editStringPluginSetting(p, s),
@@ -3517,6 +3671,12 @@ class _PluginsAndAboutSectionState
                           final ctx = appServices?.pluginContext;
                           if (appServices == null) return;
                           await appServices.plugins.setEnabled(p.id, v, ctx);
+                          if (p.id == kMagpiePluginId) {
+                            appServices.tracker.syncHotkeys();
+                            if (!v && appServices.magpie.isScaling) {
+                              await appServices.magpie.stopScaling(manual: true);
+                            }
+                          }
                           if (mounted) setState(() {});
                         },
                       ),
@@ -4025,7 +4185,7 @@ class _PluginSpecDialog extends StatelessWidget {
                   Text('两种安装格式与目录结构', style: theme.typography.bodyStrong),
                   const SizedBox(height: 6),
                   Text(
-                    '• 标准 .zip 插件包：根目录包含 manifest.json + 入口脚本 main.js + 可选 README.md / assets（<= 32 MB，拦截 Zip Slip 目录穿越）\n'
+                    '• 标准 .zip 插件包：根目录包含 manifest.json + 入口脚本 main.js + 可选 README.md / assets / runtime（<= 96 MB，最多 2048 个文件，拦截 Zip Slip 目录穿越）\n'
                     '• 轻量 .js 插件：清单指定 packageType="js"，市场直下脚本并结合 manifest 权限/设置运行',
                     style: theme.typography.caption?.copyWith(
                       color: theme.textSecondary,

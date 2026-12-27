@@ -23,6 +23,7 @@ import 'package:kisakigals/scraping/rate_limiter.dart';
 import 'package:kisakigals/scraping/scraped_game.dart';
 import 'package:kisakigals/services/game_explore_service.dart';
 import 'package:kisakigals/services/kungal_oauth.dart';
+import 'package:kisakigals/services/magpie_service.dart';
 import 'package:kisakigals/services/playtime_tracker.dart';
 import 'package:kisakigals/services/plugin_system.dart';
 import 'package:kisakigals/services/update_checker.dart';
@@ -611,9 +612,9 @@ void main() {
       );
     });
 
-    test('官方精选目录仅保留 Locale Emulator 插件，支持启动解析与旧版路径迁移', () async {
+    test('官方精选目录收录 LE v2 与 Magpie 无头超分插件，支持旧版路径迁移与回退策略', () async {
       final ids = kCuratedMarketplaceEntries.map((e) => e.id).toList();
-      expect(ids, [kLocaleEmulatorPluginId]);
+      expect(ids, [kLocaleEmulatorPluginId, kMagpiePluginId]);
       for (final removed in const [
         'idle-reminder',
         'playtime-milestone',
@@ -622,9 +623,19 @@ void main() {
       ]) {
         expect(ids, isNot(contains(removed)));
       }
+      final leEntry = kCuratedMarketplaceEntries.singleWhere(
+        (e) => e.id == kLocaleEmulatorPluginId,
+      );
+      final magpieEntry = kCuratedMarketplaceEntries.singleWhere(
+        (e) => e.id == kMagpiePluginId,
+      );
       expect(
-        kCuratedMarketplaceEntries.single.manifest.homepage,
+        leEntry.manifest.homepage,
         'https://github.com/xupefei/Locale-Emulator',
+      );
+      expect(
+        magpieEntry.manifest.homepage,
+        'https://github.com/Blinue/Magpie',
       );
 
       final fakeLeExe = File(p.join(tempRoot.path, 'LEProc.exe'))
@@ -646,12 +657,12 @@ void main() {
       expect(missingRes.abortLaunch, isFalse);
       expect(missingRes.notice, contains('尚未安装或启用'));
 
-      // 通过市场服务离线兜底安装 Locale Emulator 插件，并自动迁移旧版 kLePath
+      // 通过市场服务离线兜底安装 Locale Emulator 插件（无内置运行时时自动迁移旧版 kLePath）
       final market = PluginMarketplaceService(
         downloader: (_) async => throw StateError('offline'),
       );
       final installRes = await market.installEntry(
-        kCuratedMarketplaceEntries.single,
+        leEntry,
         manager: manager,
       );
       expect(installRes.ok, isTrue);
@@ -663,6 +674,7 @@ void main() {
       final readyRes = manager.resolveLaunchForGame(gameUseLocaleEmulator: true);
       expect(readyRes.shouldUseLe, isTrue);
       expect(readyRes.lePath, fakeLeExe.path);
+      expect(readyRes.usedBundledRuntime, isFalse);
       expect(readyRes.abortLaunch, isFalse);
       expect(readyRes.notice, isNull);
 
@@ -696,10 +708,11 @@ void main() {
       );
     });
 
-    test('仓库内置 plugins/index.json 与 locale-emulator-1.0.0.zip 制品哈希及安装校验通过',
+    test(
+        '仓库内置 plugins/index.json 与自包含 locale-emulator-2.0.0.zip 安装即用（无需外部 LE 路径）',
         () async {
       final indexFile = File('plugins/index.json');
-      final zipFile = File('plugins/dist/locale-emulator-1.0.0.zip');
+      final zipFile = File('plugins/dist/locale-emulator-2.0.0.zip');
       expect(indexFile.existsSync(), isTrue);
       expect(zipFile.existsSync(), isTrue);
 
@@ -707,12 +720,17 @@ void main() {
         indexFile.readAsStringSync(),
       );
       expect(parsed.ok, isTrue);
-      final entry = parsed.entries.singleWhere(
+      final leEntry = parsed.entries.singleWhere(
         (e) => e.id == kLocaleEmulatorPluginId,
       );
+      final magpieEntry = parsed.entries.singleWhere(
+        (e) => e.id == kMagpiePluginId,
+      );
+      expect(leEntry.version, '2.0.0');
+      expect(magpieEntry.version, '1.0.0');
       expect(
-        entry.downloadUrl,
-        'https://raw.githubusercontent.com/MusaLunar/KisakiGals/main/plugins/dist/locale-emulator-1.0.0.zip',
+        leEntry.downloadUrl,
+        'https://raw.githubusercontent.com/MusaLunar/KisakiGals/main/plugins/dist/locale-emulator-2.0.0.zip',
       );
       expect(
         PluginMarketplaceService.defaultRegistryUrl,
@@ -721,20 +739,293 @@ void main() {
 
       final zipBytes = zipFile.readAsBytesSync();
       final actualSha = sha256.convert(zipBytes).toString();
-      expect(entry.sha256, actualSha);
-      expect(entry.sizeBytes, zipBytes.length);
+      expect(leEntry.sha256, actualSha);
+      expect(leEntry.sizeBytes, zipBytes.length);
 
       final pluginsDir = p.join(tempRoot.path, 'dist_plugins');
       final manager = PluginManager(settings, pluginsDir);
       final res = await manager.installFromZipBytes(
         zipBytes,
-        expectedSha256: entry.sha256,
+        expectedSha256: leEntry.sha256,
         installSource: 'marketplace',
-        downloadUrl: entry.downloadUrl,
+        downloadUrl: leEntry.downloadUrl,
       );
       expect(res.ok, isTrue);
-      expect(res.plugin?.id, kLocaleEmulatorPluginId);
-      expect(res.plugin?.manifest.homepage, kLocaleEmulatorProjectUrl);
+      final installed = res.plugin!;
+      expect(installed.id, kLocaleEmulatorPluginId);
+      expect(installed.manifest.homepage, kLocaleEmulatorProjectUrl);
+
+      // 校验内置运行时文件已解压且无需配置 le_path 即可直接解析出内置 LEProc.exe 与 GUID
+      final bundledPath = manager.bundledLocaleEmulatorPath(installed);
+      expect(bundledPath, isNotNull);
+      expect(File(bundledPath!).existsSync(), isTrue);
+      expect(
+        File(p.join(installed.installDir, 'runtime', 'LEConfig.xml'))
+            .existsSync(),
+        isTrue,
+      );
+
+      final launchRes =
+          manager.resolveLaunchForGame(gameUseLocaleEmulator: true);
+      expect(launchRes.shouldUseLe, isTrue);
+      expect(launchRes.usedBundledRuntime, isTrue);
+      expect(launchRes.lePath, bundledPath);
+      expect(launchRes.leProfileGuid, kLocaleEmulatorProfileGuids['ja-JP']);
+      expect(launchRes.notice, isNull);
+
+      // 切换区域配置为繁中后 GUID 随之变化
+      await manager.setConfig(kLocaleEmulatorPluginId, 'locale_profile', 'zh-TW');
+      final twRes = manager.resolveLaunchForGame(gameUseLocaleEmulator: true);
+      expect(twRes.leProfileGuid, kLocaleEmulatorProfileGuids['zh-TW']);
+    });
+
+    test('PluginSettingType.select_ 校验与 Magpie 预设目录清洗解析及自定义模板导入',
+        () async {
+      // 1) 验证 select 类型配置项可完整往返解析
+      final selectManifest = PluginManifestValidator.validate({
+        'schemaVersion': 1,
+        'id': 'select-demo',
+        'name': 'Select Demo',
+        'version': '1.0.0',
+        'author': 'Test',
+        'description': 'Select option test',
+        'settings': [
+          {
+            'key': 'mode',
+            'label': '模式',
+            'type': 'select',
+            'default': 'fast',
+            'options': [
+              {'value': 'fast', 'label': '快速'},
+              {'value': 'ultra', 'label': '画质'},
+            ],
+          }
+        ],
+      });
+      expect(selectManifest.error, isNull);
+      expect(selectManifest.manifest, isNotNull);
+      final s = selectManifest.manifest!.settings.single;
+      expect(s.type, PluginSettingType.select_);
+      expect(s.options.length, 2);
+      expect(s.options.last.value, 'ultra');
+      expect(s.options.last.label, '画质');
+
+      // 2) 验证仓库内置 Galgame ScalingModes 预设全部 19 套均可解析
+      final bundledPresetsFile =
+          File('plugins/magpie-upscaler/presets/scaling_modes.json');
+      expect(bundledPresetsFile.existsSync(), isTrue);
+      final bundledPresets = MagpiePresetCatalog.parseScalingModesJson(
+        bundledPresetsFile.readAsStringSync(),
+      );
+      expect(bundledPresets.length, 19);
+      expect(bundledPresets.any((m) => m.id == 'gal_high'), isTrue);
+      expect(bundledPresets.every((m) => m.effects.isNotEmpty), isTrue);
+
+      // 3) 验证原生带长横线分隔符与空白占位条目的 ScalingModes.json 自动清洗
+      const rawMagpieJson = '''
+      {
+        "scalingModes": [
+          {"name": "-------------分界线-------------"},
+          {
+            "name": "超高档位-------4060台式机最佳“平衡”--------（推荐2K显卡占用高）",
+            "effects": [
+              {"name": "Anime4K\\\\Anime4K_Upscale_VL"},
+              {"name": "Lanczos", "scalingType": 1, "scale": {"x": 1.0, "y": 1.0}}
+            ]
+          },
+          {"name": ""},
+          {
+            "name": "FSR",
+            "effects": [{"name": "FSR\\\\FSR_EASU", "scalingType": 1}]
+          }
+        ]
+      }
+      ''';
+      final cleaned = MagpiePresetCatalog.parseScalingModesJson(rawMagpieJson);
+      expect(cleaned.length, 2);
+      expect(cleaned.first.title, contains('超高档位'));
+      expect(cleaned.first.title, isNot(contains('---')));
+      expect(cleaned.first.subtitle, '推荐2K显卡占用高');
+      expect(cleaned.first.effects.length, 2);
+      expect(cleaned.last.group, '通用预设');
+    });
+
+    test('MagpieUpscalerService 无头 JSON-lines IPC 启停、高清截图与退出清理', () async {
+      final pluginsDir = p.join(tempRoot.path, 'magpie_plugins');
+      final manager = PluginManager(settings, pluginsDir);
+
+      // 安装一个包含桩 MagpieCoreHost.exe + effects 目录的 magpie-upscaler 插件
+      final magpieManifest = Map<String, dynamic>.from(
+        jsonDecode(File('plugins/magpie-upscaler/manifest.json')
+            .readAsStringSync()) as Map,
+      );
+      final zipBytes = PluginManager.buildPluginZipBytes(
+        manifest: magpieManifest,
+        mainJs: File('plugins/magpie-upscaler/main.js').readAsStringSync(),
+      );
+      final inst = await manager.installFromZipBytes(zipBytes);
+      expect(inst.ok, isTrue);
+
+      final rtDir = Directory(p.join(inst.plugin!.installDir, 'runtime'));
+      rtDir.createSync(recursive: true);
+      File(p.join(rtDir.path, 'MagpieCoreHost.exe')).writeAsStringSync('stub');
+      Directory(p.join(rtDir.path, 'effects')).createSync(recursive: true);
+      final presetDst = File(
+        p.join(inst.plugin!.installDir, 'presets', 'scaling_modes.json'),
+      );
+      presetDst.parent.createSync(recursive: true);
+      presetDst.writeAsStringSync(
+        File('plugins/magpie-upscaler/presets/scaling_modes.json')
+            .readAsStringSync(),
+      );
+
+      final rt = manager.resolveMagpieRuntime();
+      expect(rt.installed, isTrue);
+      expect(rt.enabled, isTrue);
+      expect(rt.runtimeReady, isTrue);
+
+      // 导入自定义预设模板并恢复默认
+      final customSrc = File(p.join(tempRoot.path, 'custom_modes.json'))
+        ..writeAsStringSync(jsonEncode({
+          'scalingModes': [
+            {
+              'name': 'Custom Gal Mode',
+              'effects': [
+                {'name': 'Lanczos', 'scalingType': 1}
+              ],
+            }
+          ],
+        }));
+      final imp =
+          await MagpiePresetCatalog.importCustomTemplate(manager, customSrc.path);
+      expect(imp.ok, isTrue);
+      expect(imp.count, 1);
+      expect(MagpiePresetCatalog.hasCustomTemplate(manager), isTrue);
+      expect(MagpiePresetCatalog.loadForPlugin(manager).single.title,
+          'Custom Gal Mode');
+      await MagpiePresetCatalog.resetCustomTemplate(manager);
+      expect(MagpiePresetCatalog.hasCustomTemplate(manager), isFalse);
+      expect(MagpiePresetCatalog.loadForPlugin(manager).length, 19);
+
+      // 启动模拟无头宿主进程测试完整 IPC
+      late _FakeMagpieProcess fakeProc;
+      final notices = <String>[];
+      final svc = MagpieUpscalerService(
+        manager,
+        tempRootDir: tempRoot.path,
+        startProcess: (exe, args, {workingDirectory}) async {
+          fakeProc = _FakeMagpieProcess(8888);
+          scheduleMicrotask(() => fakeProc.emitEvent({'event': 'ready'}));
+          return fakeProc;
+        },
+        findWindowHandle: (pids, {minWidth = 400, minHeight = 300}) =>
+            pids.contains(4242) ? 0x123456 : null,
+        foregroundPidFn: () => 4242,
+      );
+
+      svc.attachToSession(
+        gameId: 9,
+        autoScale: false,
+        presetIdOverride: 'gal_high',
+        getGamePids: () => {4242},
+        onNotify: (m, {bool error = false}) => notices.add(m),
+      );
+
+      final started = await svc.startScalingForActiveGame();
+      expect(started, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(svc.isScaling, isTrue);
+      expect(svc.activeHostPid, 8888);
+      expect(svc.activeTargetHwnd, 0x123456);
+      expect(fakeProc.receivedCommands.first['cmd'], 'start');
+      expect(fakeProc.receivedCommands.first['hwnd'], 0x123456);
+
+      // 测试超分激活期间的高清截图优先链路
+      final outPng = p.join(tempRoot.path, 'play_path', '9', 'hd.png');
+      final captured = await svc.captureUpscaledScreenshot(outPng);
+      expect(captured, outPng);
+      expect(File(outPng).existsSync(), isTrue);
+
+      // 测试优雅退出发送 quit 指令并恢复 idle
+      await svc.detachSession();
+      expect(svc.isScaling, isFalse);
+      expect(svc.activeHostPid, isNull);
+      expect(
+        fakeProc.receivedCommands.any((c) => c['cmd'] == 'quit'),
+        isTrue,
+      );
+      fakeProc.closeStreams();
+      await svc.dispose();
     });
   });
+}
+
+class _FakeMagpieProcess implements Process {
+  final int _pid;
+  final List<Map<String, dynamic>> receivedCommands = [];
+  final _stdoutCtrl = StreamController<List<int>>();
+  final _stderrCtrl = StreamController<List<int>>();
+  final _stdinCtrl = StreamController<List<int>>();
+  final _exitCompleter = Completer<int>();
+  late final IOSink _stdinSink = IOSink(_stdinCtrl.sink);
+  String _lastShotsDir = '';
+  bool killed = false;
+
+  _FakeMagpieProcess(this._pid) {
+    _stdinCtrl.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+      if (line.trim().isEmpty) return;
+      final cmd = Map<String, dynamic>.from(jsonDecode(line) as Map);
+      receivedCommands.add(cmd);
+      final name = (cmd['cmd'] ?? '').toString();
+      if (name == 'start') {
+        _lastShotsDir = (cmd['screenshotsDir'] ?? '').toString();
+        emitEvent({'event': 'state', 'state': 'scaling'});
+      } else if (name == 'stop') {
+        emitEvent({'event': 'state', 'state': 'idle'});
+      } else if (name == 'screenshot' && _lastShotsDir.isNotEmpty) {
+        final shot = File(p.join(_lastShotsDir, 'kisaki_shot_001.png'));
+        shot.parent.createSync(recursive: true);
+        shot.writeAsBytesSync(const [137, 80, 78, 71, 13, 10, 26, 10]);
+      } else if (name == 'quit') {
+        if (!_exitCompleter.isCompleted) _exitCompleter.complete(0);
+      }
+    });
+  }
+
+  void emitEvent(Map<String, dynamic> ev) {
+    if (!_stdoutCtrl.isClosed) {
+      _stdoutCtrl.add(utf8.encode('${jsonEncode(ev)}\n'));
+    }
+  }
+
+  @override
+  int get pid => _pid;
+
+  @override
+  IOSink get stdin => _stdinSink;
+
+  @override
+  Stream<List<int>> get stdout => _stdoutCtrl.stream;
+
+  @override
+  Stream<List<int>> get stderr => _stderrCtrl.stream;
+
+  @override
+  Future<int> get exitCode => _exitCompleter.future;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    killed = true;
+    if (!_exitCompleter.isCompleted) _exitCompleter.complete(0);
+    return true;
+  }
+
+  void closeStreams() {
+    unawaited(_stdoutCtrl.close());
+    unawaited(_stderrCtrl.close());
+    unawaited(_stdinCtrl.close());
+  }
 }

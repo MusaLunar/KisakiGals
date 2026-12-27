@@ -1,0 +1,408 @@
+{
+  "schemaVersion": 1,
+  "defaultPresetId": "gal_high",
+  "scalingModes": [
+    {
+      "id": "gal_high",
+      "group": "Galgame 性能区（主流首选）",
+      "title": "高档位（4060 笔记本平衡）",
+      "subtitle": "推荐 1080p/2K · 画质 85 分 · GPU 负载中",
+      "rawName": "高档位----------4060笔记本最佳“平衡”--------（建议超分到2K/2.5K或1080p的首选，画质85分，高清度85%，GPU负载中）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_S"
+        },
+        {
+          "name": "Bicubic",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_Soft_M"
+        }
+      ]
+    },
+    {
+      "id": "gal_very_high",
+      "group": "Galgame 性能区（主流首选）",
+      "title": "特高档位",
+      "subtitle": "推荐 2K/2.5K · 画质 90 分 · GPU 负载中上",
+      "rawName": "特高档位----------------------------------------（建议超分到2K/2.5K或1080p的首选，画质90分，高清度90%，GPU负载中上）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_L"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_L"
+        }
+      ]
+    },
+    {
+      "id": "gal_ultra_high",
+      "group": "Galgame 性能区（主流首选）",
+      "title": "超高档位（4060 台式机平衡）",
+      "subtitle": "推荐 2K/2.5K · 画质 95 分 · GPU 负载高",
+      "rawName": "超高档位-------4060台式机最佳“平衡”--------（建议超分到2K/2.5K或1080p的首选，画质95分，高清度95%，GPU负载高）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_VL"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_VL"
+        }
+      ]
+    },
+    {
+      "id": "gal_max",
+      "group": "Galgame 性能区（主流首选）",
+      "title": "最高档位（2K 基本无损）",
+      "subtitle": "建议 4050M / 4060+ · 2K/2.5K 极致画质",
+      "rawName": "最高档位-----超分2K/2.5K基本无损画质------（高负载GPU，建议至少移动端4050或桌面端4060以上显卡）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_VL"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_VL"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "gal_4k_best",
+      "group": "Galgame 性能区（主流首选）",
+      "title": "超分 4K 首选",
+      "subtitle": "建议 4050M / 4060+ · 4K 掉帧率最低",
+      "rawName": "超分到4K------超分4K首选----4K最佳---------（高负载GPU，建议至少移动端4050或桌面端4060以上显卡，4K掉帧率最低）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_VL"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_VL"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Upscale_VL"
+        }
+      ]
+    },
+    {
+      "id": "a4k_low_sharp",
+      "group": "Galgame 能效区（1080p / 低配显卡）",
+      "title": "A4K 组合低锐化",
+      "subtitle": "推荐 1080p · 约 70% 清晰度 · GPU 负载中下",
+      "rawName": "A4K 组合 低锐化 --- （建议超分到1080p的首选，高清度70%，GPU负载中下）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_S"
+        },
+        {
+          "name": "Bicubic",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_Soft_S"
+        }
+      ]
+    },
+    {
+      "id": "a4k_lite",
+      "group": "Galgame 能效区（1080p / 低配显卡）",
+      "title": "A4K 轻量化",
+      "subtitle": "推荐 1080p · 约 60% 清晰度 · GPU 负载较低",
+      "rawName": "A4K 轻量化 -------- （建议超分到1080p的首选，高清度60%，GPU负载中下）",
+      "effects": [
+        {
+          "name": "Bicubic",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_S"
+        }
+      ]
+    },
+    {
+      "id": "a4k_ultra_lite",
+      "group": "Galgame 能效区（1080p / 低配显卡）",
+      "title": "A4K 超轻量化",
+      "subtitle": "极低 GPU 占用 · 轻度锐化放大",
+      "rawName": "A4K 超轻量化 ------ （这个档位画质提升也就10%，和游戏原有的全屏几乎一样，可以不用这个超分了，免得占用GPU资源）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_S"
+        },
+        {
+          "name": "Bicubic",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "gal_super",
+      "group": "Galgame 旗舰区（4K 加强 · 4070TiS/4080S+）",
+      "title": "超级档位",
+      "subtitle": "4K 加强 · 高负载 GPU",
+      "rawName": "超级档位--------------------（高负载GPU，提升不到5%，4K以下显示器看不出来，越往上掉帧和失帧越失帧严重）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_L"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_L"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Upscale_L"
+        }
+      ]
+    },
+    {
+      "id": "gal_ultimate",
+      "group": "Galgame 旗舰区（4K 加强 · 4070TiS/4080S+）",
+      "title": "终极档位",
+      "subtitle": "4K 加强 · 高负载 GPU",
+      "rawName": "终极档位--------------------（高负载GPU，提升不到5%，4K以下显示器看不出来，越往上掉帧和失帧越失帧严重）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_VL"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_L"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Upscale_VL"
+        }
+      ]
+    },
+    {
+      "id": "gal_supreme",
+      "group": "Galgame 旗舰区（4K 加强 · 4070TiS/4080S+）",
+      "title": "至尊档位",
+      "subtitle": "4K 加强 · 极高 GPU 负载",
+      "rawName": "至尊档位--------------------（高负载GPU，提升不到5%，4K以下显示器看不出来，越往上掉帧和失帧越失帧严重）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_UL"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_UL"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "Anime4K\\Anime4K_Upscale_UL"
+        }
+      ]
+    },
+    {
+      "id": "gal_4080s",
+      "group": "Galgame 旗舰区（4K 加强 · 4070TiS/4080S+）",
+      "title": "极限档位（4080S+）",
+      "subtitle": "极高显存与 GPU 负载，仅高端卡尝鲜",
+      "rawName": "然而我只有4080S-----------（游戏超分到这个档位就没必要了，低端显卡，长时间超分怕直接闪退黑屏，爆显存）",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_UL"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Upscale_UL"
+        },
+        {
+          "name": "Anime4K\\Anime4K_Restore_UL"
+        },
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "anime4k",
+      "group": "通用预设",
+      "title": "Anime4K 标准",
+      "subtitle": "Anime4K Upscale Denoise L",
+      "rawName": "Anime4K",
+      "effects": [
+        {
+          "name": "Anime4K\\Anime4K_Upscale_Denoise_L"
+        }
+      ]
+    },
+    {
+      "id": "fsr",
+      "group": "通用预设",
+      "title": "AMD FSR",
+      "subtitle": "EASU + RCAS 锐化，通用低耗",
+      "rawName": "FSR",
+      "effects": [
+        {
+          "name": "FSR\\FSR_EASU",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        {
+          "name": "FSR\\FSR_RCAS",
+          "parameters": {
+            "sharpness": 0.8700000047683716
+          }
+        }
+      ]
+    },
+    {
+      "id": "fsr",
+      "group": "通用预设",
+      "title": "AMD FSR",
+      "subtitle": "EASU + RCAS 锐化，通用低耗",
+      "rawName": "FSRCNNX",
+      "effects": [
+        {
+          "name": "FSRCNNX\\FSRCNNX"
+        }
+      ]
+    },
+    {
+      "id": "acnet",
+      "group": "通用预设",
+      "title": "ACNet",
+      "subtitle": "轻量动漫线条增强",
+      "rawName": "ACNet",
+      "effects": [
+        {
+          "name": "ACNet"
+        }
+      ]
+    },
+    {
+      "id": "lanczos",
+      "group": "通用预设",
+      "title": "Lanczos",
+      "subtitle": "经典高质量插值缩放",
+      "rawName": "Lanczos",
+      "effects": [
+        {
+          "name": "Lanczos",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "crt_geom",
+      "group": "通用预设",
+      "title": "CRT-Geom",
+      "subtitle": "复古 CRT 扫描线滤镜",
+      "rawName": "CRT-Geom",
+      "effects": [
+        {
+          "name": "CRT\\CRT_Geom",
+          "scalingType": 1,
+          "scale": {
+            "x": 1.0,
+            "y": 1.0
+          },
+          "parameters": {
+            "monitorGamma": 2.200000047683716,
+            "cornerSize": 0.0010000000474974513,
+            "curvature": 0.0,
+            "interlace": 0.0,
+            "CRTGamma": 1.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "integer_2x",
+      "group": "通用预设",
+      "title": "整数缩放 2x",
+      "subtitle": "像素点对点无模糊放大",
+      "rawName": "Integer Scale 2x",
+      "effects": [
+        {
+          "name": "Nearest",
+          "scalingType": 0,
+          "scale": {
+            "x": 2.0,
+            "y": 2.0
+          }
+        }
+      ]
+    }
+  ]
+}

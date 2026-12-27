@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
@@ -28,6 +29,18 @@ class PlaytimeTracker {
   List<ProcInfo> Function()? enumerateProcessesFn;
   int Function()? foregroundPidFn;
 
+  /// Magpie 无头超分协同钩子：
+  /// - [extraForegroundPid] 返回超分全屏层 PID，使其计入前台时长且允许 F12 截图；
+  /// - [onCaptureUpscaledScreenshot] 优先截取超分高清 PNG，返回 null 时自动回退原窗口抓取；
+  /// - [getMagpieHotkey] / [onToggleMagpieHotkey] 负责会话内全局热键开关超分；
+  /// - [onSessionStopping] 在会话结束/停止计时时优雅关闭超分进程。
+  int? Function()? extraForegroundPid;
+  Future<String?> Function(String outputPath)? onCaptureUpscaledScreenshot;
+  String Function()? getMagpieHotkey;
+  bool Function(String chord)? isHotkeyChordDownFn;
+  void Function()? onToggleMagpieHotkey;
+  void Function()? onSessionStopping;
+
   /// 会话结束事件流。
   Stream<PlaySessionEnd> get onSessionEnd => _controller.stream;
 
@@ -37,8 +50,10 @@ class PlaytimeTracker {
 
   String _captureHotkeyName = 'F12';
   bool _hotkeyWasDown = false;
+  bool _magpieHotkeyWasDown = false;
   bool _capturingShot = false;
   DateTime? _lastShotAt;
+  DateTime? _lastMagpieToggleAt;
 
   bool _disableTopmost = false;
   bool _keepDisableTopmost = false;
@@ -70,19 +85,28 @@ class PlaytimeTracker {
   /// 最近一次轮询命中该游戏的进程 PID 集合。
   Set<int> get lastMatchedPids => Set.unmodifiable(_lastMatchedPids);
 
+  /// 实时查询或返回当前跟踪游戏对应的进程 PID 集合。
+  Set<int> currentMatchedPids() => _matchedPidsNow();
+
   /// 运行时更新全局截图热键配置（设置页修改时立即生效）。
   void reloadCaptureHotkey(String hotkeyName) {
     _captureHotkeyName = hotkeyName;
     _syncHotkeyTimer();
   }
 
+  /// 在插件热键设置变更或插件启用状态变化时同步热键轮询器。
+  void syncHotkeys() => _syncHotkeyTimer();
+
   void _syncHotkeyTimer() {
     _hotkeyTimer?.cancel();
     _hotkeyTimer = null;
     _hotkeyWasDown = false;
+    _magpieHotkeyWasDown = false;
+    final hasCaptureHotkey = _captureHotkeyName != 'disabled';
+    final hasMagpieHotkey = (getMagpieHotkey?.call() ?? '').trim().isNotEmpty;
     if (_gameId == null ||
         !Platform.isWindows ||
-        _captureHotkeyName == 'disabled') {
+        (!hasCaptureHotkey && !hasMagpieHotkey)) {
       return;
     }
     _hotkeyTimer = Timer.periodic(
@@ -256,7 +280,14 @@ class PlaytimeTracker {
     if (!_disableTopmost || pids.isEmpty) return;
     if (!_keepDisableTopmost && _oneShotTopmostDone) return;
 
-    final res = _clearTopmost(pids);
+    // 永远不要取消 Magpie 全屏渲染宿主窗口的置顶状态
+    final extraFg = extraForegroundPid?.call();
+    final safePids = extraFg != null && pids.contains(extraFg)
+        ? pids.where((id) => id != extraFg).toSet()
+        : pids;
+    if (safePids.isEmpty) return;
+
+    final res = _clearTopmost(safePids);
     if (!_keepDisableTopmost && res.matchedWindows > 0) {
       _oneShotWindowSeenPasses++;
       // 首次看到可见游戏窗口后再宽限补扫 4 次（约 1.6s）以覆盖「先开窗再切全屏置顶」的引擎，
@@ -269,35 +300,70 @@ class PlaytimeTracker {
     }
   }
 
+  bool _isGameOrHostForeground(int fgPid, Set<int> matched) {
+    if (fgPid == pid || matched.contains(fgPid)) return true;
+    final extraFg = extraForegroundPid?.call();
+    return extraFg != null && fgPid == extraFg;
+  }
+
+  @visibleForTesting
+  void pollHotkeysForTest() => _pollCaptureHotkey();
+
   void _pollCaptureHotkey() {
-    if (_gameId == null || _capturingShot) return;
-    final vk = WindowCaptureService.virtualKeyForName(_captureHotkeyName);
-    if (vk == null) {
-      _hotkeyWasDown = false;
-      return;
-    }
-    final isDown = WindowCaptureService.isVirtualKeyDown(vk);
-    if (!isDown) {
-      _hotkeyWasDown = false;
-      return;
-    }
-    if (_hotkeyWasDown) return;
-    _hotkeyWasDown = true;
-
+    if (_gameId == null) return;
     final now = DateTime.now();
-    if (_lastShotAt != null && now.difference(_lastShotAt!).inMilliseconds < 450) {
-      return;
+
+    // 1) 游玩路径截图热键（默认 F12）
+    if (!_capturingShot) {
+      final vk = WindowCaptureService.virtualKeyForName(_captureHotkeyName);
+      if (vk == null) {
+        _hotkeyWasDown = false;
+      } else {
+        final isDown = WindowCaptureService.isVirtualKeyDown(vk);
+        if (!isDown) {
+          _hotkeyWasDown = false;
+        } else if (!_hotkeyWasDown) {
+          _hotkeyWasDown = true;
+          if (_lastShotAt == null ||
+              now.difference(_lastShotAt!).inMilliseconds >= 450) {
+            // 仅在游戏本身、Magpie 超分层或本应用处于前台时响应快捷键
+            final fgPid = _foregroundPid();
+            final matched = _matchedPidsNow();
+            if (_isGameOrHostForeground(fgPid, matched)) {
+              _lastShotAt = now;
+              unawaited(captureCurrentGameWindow());
+            }
+          }
+        }
+      }
     }
 
-    // 仅在游戏本身或本应用处于前台时响应快捷键，避免误截其他软件操作中的 F12
+    // 2) Magpie 全局超分切换热键（默认 Win+Alt+A）
+    final magpieChord = (getMagpieHotkey?.call() ?? '').trim();
+    if (magpieChord.isEmpty || onToggleMagpieHotkey == null) {
+      _magpieHotkeyWasDown = false;
+      return;
+    }
+    final chordChecker =
+        isHotkeyChordDownFn ?? WindowCaptureService.isHotkeyChordDown;
+    final chordDown = chordChecker(magpieChord);
+    if (!chordDown) {
+      _magpieHotkeyWasDown = false;
+      return;
+    }
+    if (_magpieHotkeyWasDown) return;
+    _magpieHotkeyWasDown = true;
+    if (_lastMagpieToggleAt != null &&
+        now.difference(_lastMagpieToggleAt!).inMilliseconds < 600) {
+      return;
+    }
     final fgPid = _foregroundPid();
     final matched = _matchedPidsNow();
-    if (fgPid != pid && !matched.contains(fgPid)) {
+    if (!_isGameOrHostForeground(fgPid, matched)) {
       return;
     }
-
-    _lastShotAt = now;
-    unawaited(captureCurrentGameWindow());
+    _lastMagpieToggleAt = now;
+    onToggleMagpieHotkey!.call();
   }
 
   Set<int> _matchedPidsNow() {
@@ -334,7 +400,15 @@ class PlaytimeTracker {
         '$gameId',
         '${DateTime.now().millisecondsSinceEpoch}.png',
       );
-      final saved = await WindowCaptureService.captureGameWindowToFile(
+      String? saved;
+      if (onCaptureUpscaledScreenshot != null) {
+        try {
+          saved = await onCaptureUpscaledScreenshot!(outPath);
+        } catch (_) {
+          saved = null;
+        }
+      }
+      saved ??= await WindowCaptureService.captureGameWindowToFile(
         candidatePids: pids,
         outputPath: outPath,
       );
@@ -405,8 +479,11 @@ class PlaytimeTracker {
       if (_disableTopmost && (_keepDisableTopmost || !_oneShotTopmostDone)) {
         _applyDisableTopmostPass(matched);
       }
+      final fgPid = _foregroundPid();
+      final extraFg = extraForegroundPid?.call();
       final counting = _mode == TimeTrackingMode.elapsed ||
-          matched.contains(_foregroundPid());
+          matched.contains(fgPid) ||
+          (extraFg != null && fgPid == extraFg);
       if (counting) {
         _countedSeconds += 2;
       }
@@ -434,11 +511,13 @@ class PlaytimeTracker {
     _topmostBurstTimer?.cancel();
     _topmostBurstTimer = null;
     _hotkeyWasDown = false;
+    _magpieHotkeyWasDown = false;
     _disableTopmost = false;
     _keepDisableTopmost = false;
     _oneShotTopmostDone = false;
     _oneShotWindowSeenPasses = 0;
     _topmostBurstTicks = 0;
+    onSessionStopping?.call();
     // 监视器自己会取消定时器并补最后一轮扫描，命中记入 lastHits；
     // 这里不 await（stopTracking 是同步 API，且它绝不抛异常）
     unawaited(saveWatcher.stop());

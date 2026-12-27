@@ -17,12 +17,20 @@ import 'playtime_tracker.dart';
 import 'update_checker.dart';
 
 const int kPluginSchemaVersion = 1;
-const int _kMaxPluginZipBytes = 32 * 1024 * 1024;
-const int _kMaxPluginZipEntries = 512;
+const int _kMaxPluginZipBytes = 96 * 1024 * 1024;
+const int _kMaxPluginZipEntries = 2048;
 
 const String kLocaleEmulatorPluginId = 'locale-emulator';
 const String kLocaleEmulatorProjectUrl =
     'https://github.com/xupefei/Locale-Emulator';
+const Map<String, String> kLocaleEmulatorProfileGuids = {
+  'ja-JP': 'a0b1c2d3-1001-4b2c-8d3e-000000000001',
+  'zh-TW': 'a0b1c2d3-1001-4b2c-8d3e-000000000002',
+  'ko-KR': 'a0b1c2d3-1001-4b2c-8d3e-000000000003',
+};
+
+const String kMagpiePluginId = 'magpie-upscaler';
+const String kMagpieProjectUrl = 'https://github.com/Blinue/Magpie';
 
 const Set<String> kAllowedPluginPermissions = {
   'notifications',
@@ -48,20 +56,39 @@ typedef PluginDownloadBytesFn = Future<List<int>> Function(String url);
 enum PluginSettingType {
   bool_,
   int_,
-  string_;
+  string_,
+  select_;
 
   String get wireName => switch (this) {
         PluginSettingType.bool_ => 'bool',
         PluginSettingType.int_ => 'int',
         PluginSettingType.string_ => 'string',
+        PluginSettingType.select_ => 'select',
       };
 
   static PluginSettingType? fromWire(String raw) => switch (raw.trim()) {
         'bool' || 'bool_' => PluginSettingType.bool_,
         'int' || 'int_' => PluginSettingType.int_,
         'string' || 'string_' => PluginSettingType.string_,
+        'select' || 'select_' || 'enum' => PluginSettingType.select_,
         _ => null,
       };
+}
+
+/// 下拉选项（用于 `PluginSettingType.select_`）。
+class PluginSettingOption {
+  final String value;
+  final String label;
+
+  const PluginSettingOption({required this.value, required this.label});
+
+  factory PluginSettingOption.fromJson(Map<String, dynamic> raw) =>
+      PluginSettingOption(
+        value: (raw['value'] ?? '').toString().trim(),
+        label: (raw['label'] ?? raw['value'] ?? '').toString().trim(),
+      );
+
+  Map<String, dynamic> toJson() => {'value': value, 'label': label};
 }
 
 /// 插件设置项描述。
@@ -73,6 +100,7 @@ class PluginSetting {
   final num? min;
   final num? max;
   final String description;
+  final List<PluginSettingOption> options;
 
   const PluginSetting(
     this.key,
@@ -82,12 +110,22 @@ class PluginSetting {
     this.min,
     this.max,
     this.description = '',
+    this.options = const [],
   });
 
   factory PluginSetting.fromJson(Map<String, dynamic> raw) {
     final typeRaw = (raw['type'] ?? 'string').toString();
     final type = PluginSettingType.fromWire(typeRaw) ?? PluginSettingType.string_;
     final defVal = raw.containsKey('default') ? raw['default'] : raw['def'];
+    final rawOpts = raw['options'];
+    final options = <PluginSettingOption>[
+      if (rawOpts is List)
+        for (final o in rawOpts)
+          if (o is Map)
+            PluginSettingOption.fromJson(Map<String, dynamic>.from(o))
+          else if (o is String && o.trim().isNotEmpty)
+            PluginSettingOption(value: o.trim(), label: o.trim()),
+    ];
     return PluginSetting(
       (raw['key'] ?? '').toString().trim(),
       (raw['label'] ?? '').toString().trim(),
@@ -96,6 +134,7 @@ class PluginSetting {
       min: raw['min'] is num ? raw['min'] as num : null,
       max: raw['max'] is num ? raw['max'] as num : null,
       description: (raw['description'] ?? '').toString().trim(),
+      options: options,
     );
   }
 
@@ -107,6 +146,8 @@ class PluginSetting {
         if (min != null) 'min': min,
         if (max != null) 'max': max,
         if (description.isNotEmpty) 'description': description,
+        if (options.isNotEmpty)
+          'options': [for (final o in options) o.toJson()],
       };
 }
 
@@ -580,10 +621,19 @@ class PluginManager {
     return null;
   }
 
+  /// 返回插件目录内自带的 `runtime/LEProc.exe` 绝对路径（若存在）。
+  String? bundledLocaleEmulatorPath(InstalledPlugin plugin) {
+    final candidate = p.join(plugin.installDir, 'runtime', 'LEProc.exe');
+    return File(candidate).existsSync() ? candidate : null;
+  }
+
   /// 根据「Locale Emulator 转区启动」插件状态与配置解析游戏启动参数。
+  /// 优先采用用户自定义的非空有效外部路径；留空时自动使用插件内置 `runtime/LEProc.exe` + 区域配置 GUID。
   ({
     bool shouldUseLe,
     String lePath,
+    String leProfileGuid,
+    bool usedBundledRuntime,
     bool abortLaunch,
     String? notice,
     bool noticeIsError,
@@ -592,6 +642,8 @@ class PluginManager {
       return (
         shouldUseLe: false,
         lePath: '',
+        leProfileGuid: '',
+        usedBundledRuntime: false,
         abortLaunch: false,
         notice: null,
         noticeIsError: false,
@@ -603,6 +655,8 @@ class PluginManager {
       return (
         shouldUseLe: false,
         lePath: '',
+        leProfileGuid: '',
+        usedBundledRuntime: false,
         abortLaunch: false,
         notice:
             '已开启 LE 转区启动，但尚未安装或启用「Locale Emulator 转区启动」插件，本次按普通方式启动',
@@ -610,34 +664,105 @@ class PluginManager {
       );
     }
 
-    final lePath = (plugin.config['le_path'] ?? '').toString().trim();
+    final customPath = (plugin.config['le_path'] ?? '').toString().trim();
     final fallbackNormal = plugin.config['fallback_normal'] != false;
-    if (lePath.isEmpty || !File(lePath).existsSync()) {
-      if (fallbackNormal) {
-        return (
-          shouldUseLe: false,
-          lePath: '',
-          abortLaunch: false,
-          notice:
-              'Locale Emulator 插件未配置有效的 LEProc.exe 路径，本次按普通方式启动（可能显示乱码）',
-          noticeIsError: true,
-        );
-      }
+
+    if (customPath.isNotEmpty && File(customPath).existsSync()) {
       return (
-        shouldUseLe: false,
-        lePath: '',
-        abortLaunch: true,
-        notice: 'Locale Emulator 插件未配置有效的 LEProc.exe 路径，已中止启动',
-        noticeIsError: true,
+        shouldUseLe: true,
+        lePath: customPath,
+        leProfileGuid: '',
+        usedBundledRuntime: false,
+        abortLaunch: false,
+        notice: null,
+        noticeIsError: false,
       );
     }
 
+    final bundled = bundledLocaleEmulatorPath(plugin);
+    if (bundled != null) {
+      final profileKey =
+          (plugin.config['locale_profile'] ?? 'ja-JP').toString().trim();
+      final guid = kLocaleEmulatorProfileGuids[profileKey] ??
+          kLocaleEmulatorProfileGuids['ja-JP']!;
+      return (
+        shouldUseLe: true,
+        lePath: bundled,
+        leProfileGuid: guid,
+        usedBundledRuntime: true,
+        abortLaunch: false,
+        notice: null,
+        noticeIsError: false,
+      );
+    }
+
+    if (fallbackNormal) {
+      return (
+        shouldUseLe: false,
+        lePath: '',
+        leProfileGuid: '',
+        usedBundledRuntime: false,
+        abortLaunch: false,
+        notice:
+            'Locale Emulator 插件未检测到内置运行时或有效外部 LEProc.exe，本次按普通方式启动（可能显示乱码）',
+        noticeIsError: true,
+      );
+    }
     return (
-      shouldUseLe: true,
-      lePath: lePath,
-      abortLaunch: false,
-      notice: null,
-      noticeIsError: false,
+      shouldUseLe: false,
+      lePath: '',
+      leProfileGuid: '',
+      usedBundledRuntime: false,
+      abortLaunch: true,
+      notice: 'Locale Emulator 插件未检测到内置运行时或有效外部 LEProc.exe，已中止启动',
+      noticeIsError: true,
+    );
+  }
+
+  /// 解析「Magpie 无头超分引擎」插件安装状态与原生运行时路径。
+  ({
+    bool installed,
+    bool enabled,
+    bool runtimeReady,
+    String installDir,
+    String hostExePath,
+    String effectsDir,
+    String bundledPresetsPath,
+    String customPresetsPath,
+    Map<String, dynamic> config,
+  }) resolveMagpieRuntime() {
+    final plugin = byId(kMagpiePluginId);
+    if (plugin == null) {
+      return (
+        installed: false,
+        enabled: false,
+        runtimeReady: false,
+        installDir: '',
+        hostExePath: '',
+        effectsDir: '',
+        bundledPresetsPath: '',
+        customPresetsPath: '',
+        config: const {},
+      );
+    }
+    final hostExe = p.join(plugin.installDir, 'runtime', 'MagpieCoreHost.exe');
+    final effectsDir = p.join(plugin.installDir, 'runtime', 'effects');
+    final bundledPresets =
+        p.join(plugin.installDir, 'presets', 'scaling_modes.json');
+    final customPresets =
+        p.join(plugin.installDir, 'custom_scaling_modes.json');
+    final ready =
+        File(hostExe).existsSync() && Directory(effectsDir).existsSync();
+    return (
+      installed: true,
+      enabled: plugin.enabled,
+      runtimeReady: ready,
+      installDir: plugin.installDir,
+      hostExePath: hostExe,
+      effectsDir: effectsDir,
+      bundledPresetsPath: bundledPresets,
+      customPresetsPath: customPresets,
+      config: Map<String, dynamic>.from(plugin.config),
     );
   }
 
@@ -689,13 +814,15 @@ class PluginManager {
             s.def is num ? (s.def as num).toInt() : 0,
           );
         case PluginSettingType.string_:
+        case PluginSettingType.select_:
           var val = await settings.getString(
             'plugin.${plugin.id}.${s.key}',
             s.def?.toString() ?? '',
           );
           if (plugin.id == kLocaleEmulatorPluginId &&
               s.key == 'le_path' &&
-              val.trim().isEmpty) {
+              val.trim().isEmpty &&
+              bundledLocaleEmulatorPath(plugin) == null) {
             final legacy =
                 (await settings.getString(SettingsStore.kLePath, '')).trim();
             if (legacy.isNotEmpty) {
@@ -875,7 +1002,7 @@ class PluginManager {
       if (totalBytes > _kMaxPluginZipBytes) {
         return const PluginInstallResult(
           ok: false,
-          message: '插件包解压后体积超过 32 MB 限制',
+          message: '插件包解压后体积超过 96 MB 限制',
         );
       }
       normalizedEntries.add((relPath: rawName, data: data));
@@ -1228,18 +1355,18 @@ final List<MarketplacePluginEntry> kCuratedMarketplaceEntries = [
     manifest: const PluginManifest(
       id: kLocaleEmulatorPluginId,
       name: 'Locale Emulator 转区启动',
-      version: '1.0.0',
+      version: '2.0.0',
       author: 'xupefei / KisakiGals',
       description:
-          '基于 Locale Emulator (LEProc.exe) 的日文及非 Unicode 游戏转区启动插件；可在游戏详情界面「…」菜单内按作品开启转区开关',
+          '开箱即用的 Locale Emulator（v2.5.0.1 内置核心）转区启动插件，下载即用无需外部安装；内置日语/繁体中文/韩语三套区域配置，可在详情页「…」菜单按作开关',
       homepage: kLocaleEmulatorProjectUrl,
       repository: kLocaleEmulatorProjectUrl,
       license: 'LGPL-3.0',
-      minAppVersion: '1.1.0',
+      minAppVersion: '1.2.1',
       entry: 'main.js',
       packageType: 'zip',
       category: '启动与转区',
-      tags: ['Locale Emulator', 'LE', '转区', '日文', 'LEProc'],
+      tags: ['Locale Emulator', 'LE', '转区', '日文', '开箱即用'],
       permissions: [
         'process.launch',
         'settings.storage',
@@ -1248,35 +1375,178 @@ final List<MarketplacePluginEntry> kCuratedMarketplaceEntries = [
       ],
       settings: [
         PluginSetting(
+          'locale_profile',
+          '默认转区区域',
+          PluginSettingType.select_,
+          def: 'ja-JP',
+          description: '使用内置 Locale Emulator 运行时生效的目标区域（默认日语 Shift-JIS）',
+          options: [
+            PluginSettingOption(value: 'ja-JP', label: '日语（日本 · Shift-JIS）'),
+            PluginSettingOption(value: 'zh-TW', label: '繁体中文（台湾 · Big5）'),
+            PluginSettingOption(value: 'ko-KR', label: '韩语（韩国 · EUC-KR）'),
+          ],
+        ),
+        PluginSetting(
           'le_path',
-          'LEProc.exe 路径',
+          '自定义外部 LEProc.exe（可选）',
           PluginSettingType.string_,
           def: '',
-          description:
-              '指向 Locale Emulator 安装目录中的 LEProc.exe（原项目：$kLocaleEmulatorProjectUrl）',
+          description: '留空即自动使用插件内置运行时；高级用户可指定外部 LEProc.exe 覆盖',
         ),
         PluginSetting(
           'fallback_normal',
-          '路径缺失时回退普通启动',
+          '运行异常时回退普通启动',
           PluginSettingType.bool_,
           def: true,
-          description: '未配置有效 LEProc.exe 时提示并回退普通启动',
+          description: '内置或自定义运行时不可用时提示并回退普通启动',
         ),
       ],
       hooks: [
         PluginHookRule(
           event: 'onGameLaunch',
           action: 'log',
-          message: '通过 Locale Emulator (LEProc.exe) 转区启动游戏 #{gameId}',
+          message: '通过 Locale Emulator 转区启动游戏 #{gameId}',
         ),
       ],
     ),
     downloadUrl:
-        'https://raw.githubusercontent.com/MusaLunar/KisakiGals/main/plugins/dist/locale-emulator-1.0.0.zip',
+        'https://raw.githubusercontent.com/MusaLunar/KisakiGals/main/plugins/dist/locale-emulator-2.0.0.zip',
     packageType: 'zip',
-    updatedAt: '2026-11-21',
+    updatedAt: '2026-12-27',
     verified: true,
-    changelog: '将原有的内置 LE 转区功能独立为插件，支持在游戏详情页「…」菜单内按作品独立开关',
+    changelog: '内置 Locale Emulator v2.5.0.1 精简核心与日/繁/韩三套区域配置，下载即用无需外部安装',
+  ),
+  MarketplacePluginEntry(
+    manifest: const PluginManifest(
+      id: kMagpiePluginId,
+      name: 'Magpie 无头超分引擎',
+      version: '1.0.0',
+      author: 'Blinue / KisakiGals',
+      description:
+          '基于 Blinue/Magpie Magpie.Core 自编译的纯无头原生超分插件，下载即用、不弹出任何 Magpie 窗口或托盘；内置 19 套 Galgame 分档超分预设，支持详情页按作开关与热键切换',
+      homepage: kMagpieProjectUrl,
+      repository: 'https://github.com/MusaLunar/KisakiGals',
+      license: 'GPL-3.0',
+      minAppVersion: '1.2.1',
+      entry: 'main.js',
+      packageType: 'zip',
+      category: '画质与超分',
+      tags: ['Magpie', '超分', 'Anime4K', 'FSR', '无头引擎', '开箱即用'],
+      permissions: [
+        'process.launch',
+        'session.listen',
+        'settings.storage',
+        'library.read',
+        'notifications',
+      ],
+      settings: [
+        PluginSetting(
+          'default_preset',
+          '默认超分档位',
+          PluginSettingType.select_,
+          def: 'gal_high',
+          description: '未为单部作品单独指定档位时使用的默认超分预设',
+          options: [
+            PluginSettingOption(value: 'gal_high', label: '高档位（4060 笔记本平衡 · 1080p/2K）'),
+            PluginSettingOption(value: 'gal_very_high', label: '特高档位（2K/2.5K · 画质 90 分）'),
+            PluginSettingOption(value: 'gal_ultra_high', label: '超高档位（4060 台式机平衡 · 2K 首选）'),
+            PluginSettingOption(value: 'gal_max', label: '最高档位（2K/2.5K 基本无损）'),
+            PluginSettingOption(value: 'gal_4k_best', label: '超分 4K 首选（4K 掉帧率最低）'),
+            PluginSettingOption(value: 'a4k_low_sharp', label: 'A4K 组合低锐化（1080p · 低负载）'),
+            PluginSettingOption(value: 'a4k_lite', label: 'A4K 轻量化（1080p · 较低负载）'),
+            PluginSettingOption(value: 'a4k_ultra_lite', label: 'A4K 超轻量化（极低 GPU 占用）'),
+            PluginSettingOption(value: 'fsr', label: 'AMD FSR（通用低耗）'),
+            PluginSettingOption(value: 'lanczos', label: 'Lanczos（经典插值）'),
+          ],
+        ),
+        PluginSetting(
+          'capture_method',
+          '窗口捕获方式',
+          PluginSettingType.select_,
+          def: 'wgc',
+          description: '默认 Graphics Capture；老引擎黑屏可改 GDI 或 Desktop Duplication',
+          options: [
+            PluginSettingOption(value: 'wgc', label: 'Graphics Capture（推荐）'),
+            PluginSettingOption(value: 'dd', label: 'Desktop Duplication'),
+            PluginSettingOption(value: 'gdi', label: 'GDI（老引擎兼容）'),
+            PluginSettingOption(value: 'dwm', label: 'DwmSharedSurface'),
+          ],
+        ),
+        PluginSetting(
+          'hotkey',
+          '全局超分开关热键',
+          PluginSettingType.select_,
+          def: 'Win+Alt+A',
+          description: '游玩会话期间随时开启或退出超分',
+          options: [
+            PluginSettingOption(value: 'Win+Alt+A', label: 'Win + Alt + A（默认）'),
+            PluginSettingOption(value: 'Alt+Shift+A', label: 'Alt + Shift + A'),
+            PluginSettingOption(value: 'Ctrl+Alt+M', label: 'Ctrl + Alt + M'),
+            PluginSettingOption(value: 'F11', label: 'F11'),
+            PluginSettingOption(value: 'DISABLED', label: '禁用热键'),
+          ],
+        ),
+        PluginSetting(
+          'startup_delay_sec',
+          '自动超分启动延迟（秒）',
+          PluginSettingType.int_,
+          def: 3,
+          min: 1,
+          max: 15,
+          description: '检测到游戏主窗口后等待稳定再自动进入超分的秒数',
+        ),
+        PluginSetting(
+          'max_frame_rate',
+          '帧率上限（0 为不限）',
+          PluginSettingType.int_,
+          def: 0,
+          min: 0,
+          max: 240,
+          description: '限制超分输出帧率；0 表示跟随显示器刷新率',
+        ),
+        PluginSetting(
+          'windowed_mode',
+          '默认窗口模式超分',
+          PluginSettingType.bool_,
+          def: false,
+          description: '开启后以窗口模式缩放，关闭则全屏铺满显示',
+        ),
+        PluginSetting(
+          'allow_maximized',
+          '允许缩放已最大化窗口',
+          PluginSettingType.bool_,
+          def: true,
+          description: '部分无边框全屏 Galgame 需要开启此项才能正常超分',
+        ),
+        PluginSetting(
+          'auto_restore',
+          '失焦切回后自动恢复超分',
+          PluginSettingType.bool_,
+          def: true,
+          description: '切窗后点回游戏窗口时自动重新进入超分',
+        ),
+        PluginSetting(
+          'hd_screenshot',
+          'F12 游玩路径优先截取超分高清画面',
+          PluginSettingType.bool_,
+          def: true,
+          description: '超分激活期间按 F12 优先保存 Magpie 超分后的高清 PNG',
+        ),
+      ],
+      hooks: [
+        PluginHookRule(
+          event: 'onGameLaunch',
+          action: 'log',
+          message: 'Magpie 无头超分引擎就绪（游戏 #{gameId}）',
+        ),
+      ],
+    ),
+    downloadUrl:
+        'https://github.com/MusaLunar/KisakiGals/releases/download/plugins-v1/magpie-upscaler-1.0.0.zip',
+    packageType: 'zip',
+    updatedAt: '2026-12-27',
+    verified: true,
+    changelog: '首发基于 Magpie.Core v0.13.0 的纯无头超分引擎，内置 19 套 Galgame 分档超分预设与全套官方着色器',
   ),
 ];
 

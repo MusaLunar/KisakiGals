@@ -22,6 +22,7 @@ import 'services/autostart.dart';
 import 'scraping/cover_candidates.dart';
 import 'services/device.dart';
 import 'services/ai_service.dart';
+import 'services/magpie_service.dart';
 import 'services/playtime_tracker.dart';
 import 'services/plugin_system.dart';
 import 'ui/fluent/fluent_notices.dart';
@@ -105,6 +106,7 @@ class AppServices {
   late MetadataFetcher fetcher;
   late PlaytimeTracker tracker;
   late PluginManager plugins;
+  late MagpieUpscalerService magpie;
   late AutostartService autostart;
   late AiService ai;
   late PathRelocator relocator;
@@ -190,6 +192,19 @@ class AppServices {
       s.plugins.loadInstalled(ctx),
     ]);
 
+    // Magpie 无头超分宿主服务与时长追踪器协同绑定
+    s.magpie = MagpieUpscalerService(
+      s.plugins,
+      tempRootDir: s.paths.cache,
+    );
+    s.tracker.extraForegroundPid = () => s.magpie.activeHostPid;
+    s.tracker.onCaptureUpscaledScreenshot =
+        (outPath) => s.magpie.captureUpscaledScreenshot(outPath);
+    s.tracker.getMagpieHotkey = () => s.magpie.currentHotkey();
+    s.tracker.onToggleMagpieHotkey =
+        () => unawaited(s.magpie.toggleScalingForActiveGame());
+    s.tracker.onSessionStopping = () => unawaited(s.magpie.detachSession());
+
     // 设备识别与路径重定位（换机/换盘导入数据库后自动找回游戏目录）
     s.relocator = PathRelocator(s.settings, s.repo);
     s.autostart = AutostartService();
@@ -256,6 +271,7 @@ class AppServices {
   Future<void> dispose() async {
     _ready = false;
     tracker.stopTracking(saveSession: true);
+    await magpie.dispose();
     fetcher.dispose();
     await db.close();
   }

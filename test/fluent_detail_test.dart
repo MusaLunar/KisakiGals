@@ -532,10 +532,19 @@ void main() {
     final untopmostItem =
         find.byKey(const ValueKey('detail_untopmost_toggle_item'));
     expect(untopmostItem, findsOneWidget);
-    // 取消游戏置顶位于 LE 转区启动正下方
+    final magpieItem = find.byKey(const ValueKey('detail_magpie_toggle_item'));
+    expect(magpieItem, findsOneWidget);
+    final magpiePresetItem =
+        find.byKey(const ValueKey('detail_magpie_preset_item'));
+    expect(magpiePresetItem, findsOneWidget);
+    // 取消游戏置顶位于 LE 转区启动正下方，Magpie 超分位于其下
     expect(
       tester.getTopLeft(untopmostItem).dy,
       greaterThan(tester.getTopLeft(toggleItem).dy),
+    );
+    expect(
+      tester.getTopLeft(magpieItem).dy,
+      greaterThan(tester.getTopLeft(untopmostItem).dy),
     );
 
     final switchWidget = tester.widget<ToggleSwitch>(
@@ -546,6 +555,32 @@ void main() {
       find.byKey(const ValueKey('detail_untopmost_toggle_switch')),
     );
     expect(untopmostSwitchOff.checked, isFalse);
+    final magpieSwitchOff = tester.widget<ToggleSwitch>(
+      find.byKey(const ValueKey('detail_magpie_toggle_switch')),
+    );
+    expect(magpieSwitchOff.checked, isFalse);
+
+    // 点击 Magpie 超分开关
+    await tester.tap(magpieItem);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ToggleSwitch>(
+            find.byKey(const ValueKey('detail_magpie_toggle_switch')),
+          )
+          .checked,
+      isTrue,
+    );
+    await tester.tap(magpieItem);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ToggleSwitch>(
+            find.byKey(const ValueKey('detail_magpie_toggle_switch')),
+          )
+          .checked,
+      isFalse,
+    );
 
     // 点击取消游戏置顶开关
     await tester.tap(untopmostItem);
@@ -586,10 +621,16 @@ void main() {
     );
     expect(switchWidgetOff.checked, isFalse);
 
-    // 点击遮罩关闭三点菜单
-    await tester.tapAt(const Offset(10, 10));
+    // 点击超分档位打开分组预设选择对话框并选择档位
+    await tester.tap(magpiePresetItem);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('detail_le_toggle_item')), findsNothing);
+    expect(find.textContaining('选择超分档位'), findsOneWidget);
+    expect(find.text('跟随插件默认'), findsOneWidget);
+    expect(find.text('超高档位（4060 台式机平衡）'), findsOneWidget);
+    await tester.tap(find.text('超高档位（4060 台式机平衡）'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('选择超分档位'), findsNothing);
+    expect(NoticeCenter.instance.items.last.message, contains('超高档位'));
     NoticeCenter.instance.clear();
   });
 

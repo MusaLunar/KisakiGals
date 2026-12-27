@@ -69,6 +69,8 @@ class GameLaunchService {
         game.exePath,
         directory: game.directory,
         localeEmulatorPath: leResolution.shouldUseLe ? leResolution.lePath : '',
+        localeEmulatorProfileGuid:
+            leResolution.shouldUseLe ? leResolution.leProfileGuid : '',
       );
       if (!result.ok) {
         showNotice(result.message.isEmpty ? '启动失败' : result.message, error: true);
@@ -78,6 +80,8 @@ class GameLaunchService {
 
       final disableTopmost = await settings.disableTopmostForGame(game.id!);
       final keepDisableTopmost = await settings.keepDisableTopmost();
+      final magpieEnabled = await settings.magpieEnabledForGame(game.id!);
+      final magpiePresetId = await settings.magpiePresetForGame(game.id!);
 
       tracker.startTracking(
         gameId: game.id!,
@@ -87,6 +91,14 @@ class GameLaunchService {
         disableTopmost: disableTopmost,
         keepDisableTopmost: keepDisableTopmost,
       );
+      AppServices.I.magpie.attachToSession(
+        gameId: game.id!,
+        autoScale: magpieEnabled,
+        presetIdOverride: magpiePresetId,
+        getGamePids: tracker.currentMatchedPids,
+        onNotify: (msg, {bool error = false}) => showNotice(msg, error: error),
+      );
+      tracker.syncHotkeys();
       ref.read(trackingGameProvider.notifier).state = game.id!;
       await settings.setString('runtime.last_game', '${game.id}');
 

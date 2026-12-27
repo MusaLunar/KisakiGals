@@ -14,6 +14,7 @@ import '../../core/utils.dart';
 import '../../data/models.dart';
 import '../../providers.dart';
 import '../../services/game_launch_service.dart';
+import '../../services/magpie_service.dart';
 import '../../services/plugin_system.dart';
 import '../../services/save_backup.dart';
 import '../add/scrape_search_dialog.dart';
@@ -93,11 +94,20 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
   int _tabIndex = 0;
   int _backupReloadEpoch = 0;
   bool _disableTopmost = false;
+  bool _magpieEnabled = false;
+  String _magpiePresetId = '';
+  MagpieUpscalerService? _boundMagpie;
+
+  void _onMagpieStateChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadDisableTopmost();
+    _boundMagpie = tryAppServices()?.magpie;
+    _boundMagpie?.stateNotifier.addListener(_onMagpieStateChanged);
+    _loadPerGameLaunchOptions();
     if (widget.scrollToPlayPath) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -117,23 +127,34 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
   void didUpdateWidget(covariant GameDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.gameId != widget.gameId) {
-      _loadDisableTopmost();
+      _loadPerGameLaunchOptions();
     }
   }
 
-  Future<void> _loadDisableTopmost() async {
+  Future<void> _loadPerGameLaunchOptions() async {
     final services = tryAppServices();
     if (services == null) return;
-    final enabled =
+    final disableTopmost =
         await services.settings.disableTopmostForGame(widget.gameId);
+    final magpieEnabled =
+        await services.settings.magpieEnabledForGame(widget.gameId);
+    final magpiePresetId =
+        await services.settings.magpiePresetForGame(widget.gameId);
     if (!mounted) return;
-    if (_disableTopmost != enabled) {
-      setState(() => _disableTopmost = enabled);
+    if (_disableTopmost != disableTopmost ||
+        _magpieEnabled != magpieEnabled ||
+        _magpiePresetId != magpiePresetId) {
+      setState(() {
+        _disableTopmost = disableTopmost;
+        _magpieEnabled = magpieEnabled;
+        _magpiePresetId = magpiePresetId;
+      });
     }
   }
 
   @override
   void dispose() {
+    _boundMagpie?.stateNotifier.removeListener(_onMagpieStateChanged);
     _scrollCtrl.dispose();
     _statusFlyoutCtrl.dispose();
     super.dispose();
@@ -232,6 +253,15 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                     foreground: theme.onAccentInk,
                     background: accent,
                   ),
+                if (isTracking && (_boundMagpie?.isScaling == true)) ...[
+                  const SizedBox(width: 6),
+                  FluentBadge(
+                    icon: FluentIcons.sparkle_16_regular,
+                    text: 'Magpie 超分中',
+                    foreground: theme.accentInk,
+                    background: theme.accentTint,
+                  ),
+                ],
                 if (showFavorite && loadedGame != null) ...[
                   const SizedBox(width: 6),
                   FluentFavoriteButton(
@@ -629,6 +659,50 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
                       ),
                       onPressed: () => _toggleDisableTopmost(game),
                     ),
+                    CommandBarButton(
+                      closeAfterClick: false,
+                      icon: const Icon(FluentIcons.sparkle_16_regular),
+                      label: const Text(
+                        'Magpie 超分',
+                        key: ValueKey('detail_magpie_toggle_item'),
+                      ),
+                      trailing: IgnorePointer(
+                        child: ToggleSwitch(
+                          key: const ValueKey('detail_magpie_toggle_switch'),
+                          checked: _magpieEnabled,
+                          onChanged: (_) {},
+                        ),
+                      ),
+                      onPressed: () => _toggleMagpieMode(game),
+                    ),
+                    CommandBarButton(
+                      closeAfterClick: true,
+                      icon: const Icon(FluentIcons.wand_16_regular),
+                      label: Text(
+                        _currentMagpiePresetLabel(),
+                        key: const ValueKey('detail_magpie_preset_item'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: () => _pickMagpiePreset(game),
+                    ),
+                    if (isTracking)
+                      CommandBarButton(
+                        closeAfterClick: true,
+                        icon: Icon(
+                          (_boundMagpie?.isScaling == true)
+                              ? FluentIcons.stop_16_regular
+                              : FluentIcons.maximize_16_regular,
+                        ),
+                        label: Text(
+                          (_boundMagpie?.isScaling == true)
+                              ? '停止超分'
+                              : '立即超分',
+                          key: const ValueKey('detail_magpie_live_toggle_item'),
+                        ),
+                        onPressed: () =>
+                            _boundMagpie?.toggleScalingForActiveGame(),
+                      ),
                     const CommandBarSeparator(),
                     CommandBarButton(
                       closeAfterClick: false,
@@ -722,15 +796,243 @@ class _GameDetailPageState extends ConsumerState<GameDetailPage> {
     }
     if (services != null) {
       final lePath = (lePlugin?.config['le_path'] ?? '').toString().trim();
-      if (lePath.isEmpty) {
+      final bundled = lePlugin != null
+          ? services.plugins.bundledLocaleEmulatorPath(lePlugin)
+          : null;
+      if (lePath.isEmpty && bundled == null) {
         showNotice(
-          '已开启 LE 转区启动，请先在「设置 → 插件与关于」配置 LEProc.exe 路径',
+          '已开启 LE 转区启动，请重新安装含内置运行时的 Locale Emulator 插件或手动配置 LEProc.exe 路径',
           error: true,
         );
         return;
       }
+      if (lePath.isEmpty && bundled != null) {
+        showNotice('已为「${game.displayName}」开启 LE 转区启动（使用插件内置运行库）');
+        return;
+      }
     }
     showNotice('已为「${game.displayName}」开启 LE 转区启动');
+  }
+
+  String _currentMagpiePresetLabel() {
+    final services = tryAppServices();
+    final catalog = services != null
+        ? MagpiePresetCatalog.loadForPlugin(services.plugins)
+        : MagpiePresetCatalog.kBuiltInFallbackPresets;
+    if (_magpiePresetId.isEmpty) {
+      final rt = services?.plugins.resolveMagpieRuntime();
+      final defId =
+          (rt?.config['default_preset'] ?? MagpiePresetCatalog.defaultPresetId)
+              .toString();
+      final defPreset =
+          MagpiePresetCatalog.resolvePreset(catalog, preferredId: defId);
+      return '超分档位：默认（${defPreset.title}）';
+    }
+    final picked = MagpiePresetCatalog.resolvePreset(
+      catalog,
+      preferredId: _magpiePresetId,
+    );
+    return '超分档位：${picked.title}';
+  }
+
+  Future<void> _toggleMagpieMode(Game game) async {
+    final enable = !_magpieEnabled;
+    if (mounted) setState(() => _magpieEnabled = enable);
+    final services = tryAppServices();
+    final gid = game.id ?? widget.gameId;
+    if (services != null) {
+      await services.settings.setMagpieEnabledForGame(gid, enable);
+      services.magpie.updateSessionConfig(gameId: gid, autoScale: enable);
+      if (!enable) {
+        showNotice('已关闭「${game.displayName}」的 Magpie 超分');
+        return;
+      }
+      final rt = services.plugins.resolveMagpieRuntime();
+      if (!rt.installed || !rt.enabled) {
+        showNotice(
+          '已开启 Magpie 超分，请先在「设置 → 插件与关于」安装并启用 Magpie 无头超分引擎插件',
+          error: true,
+        );
+        return;
+      }
+      if (!rt.runtimeReady) {
+        showNotice(
+          '已开启 Magpie 超分，但插件缺少无头核心 MagpieCoreHost.exe 或着色器，请重新安装完整包',
+          error: true,
+        );
+        return;
+      }
+      if (services.tracker.trackedGameId == gid) {
+        showNotice('已为「${game.displayName}」开启并触发 Magpie 超分');
+        return;
+      }
+    }
+    showNotice(
+      enable
+          ? '已为「${game.displayName}」开启 Magpie 超分（启动游戏后自动超分）'
+          : '已关闭「${game.displayName}」的 Magpie 超分',
+    );
+  }
+
+  Future<void> _pickMagpiePreset(Game game) async {
+    final services = tryAppServices();
+    final catalog = services != null
+        ? MagpiePresetCatalog.loadForPlugin(services.plugins)
+        : MagpiePresetCatalog.kBuiltInFallbackPresets;
+    final rt = services?.plugins.resolveMagpieRuntime();
+    final defId =
+        (rt?.config['default_preset'] ?? MagpiePresetCatalog.defaultPresetId)
+            .toString();
+    final defPreset =
+        MagpiePresetCatalog.resolvePreset(catalog, preferredId: defId);
+
+    final grouped = <String, List<MagpiePreset>>{};
+    for (final preset in catalog) {
+      grouped.putIfAbsent(preset.group, () => <MagpiePreset>[]).add(preset);
+    }
+
+    final chosen = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        final theme = FluentTheme.of(ctx);
+        Widget buildChoiceRow({
+          required String id,
+          required String title,
+          required String subtitle,
+          required bool selected,
+        }) {
+          return HoverButton(
+            cursor: SystemMouseCursors.click,
+            onPressed: () => Navigator.pop(ctx, id),
+            builder: (context, states) => Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: selected
+                    ? theme.accentTint
+                    : (states.isHovered
+                        ? theme.surfaceCardHover
+                        : theme.surfaceCard),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: selected ? theme.accentInk : theme.surfaceStroke,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.typography.bodyStrong?.copyWith(
+                            color: selected ? theme.accentInk : null,
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: theme.typography.caption?.copyWith(
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (selected)
+                    Icon(
+                      FluentIcons.checkmark_circle_16_regular,
+                      size: 16,
+                      color: theme.accentInk,
+                    ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return ContentDialog(
+          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 580),
+          title: Row(
+            children: [
+              Icon(
+                FluentIcons.sparkle_20_regular,
+                size: 20,
+                color: theme.accentInk,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '选择超分档位 — ${game.displayName}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                buildChoiceRow(
+                  id: '',
+                  title: '跟随插件默认',
+                  subtitle: '当前全局默认：${defPreset.title}',
+                  selected: _magpiePresetId.isEmpty,
+                ),
+                for (final entry in grouped.entries) ...[
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6, left: 2),
+                    child: Text(
+                      entry.key,
+                      style: theme.typography.caption?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  for (final preset in entry.value)
+                    buildChoiceRow(
+                      id: preset.id,
+                      title: preset.title,
+                      subtitle: preset.subtitle,
+                      selected: _magpiePresetId == preset.id,
+                    ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (chosen == null || !mounted) return;
+    setState(() => _magpiePresetId = chosen);
+    final gid = game.id ?? widget.gameId;
+    if (services != null) {
+      await services.settings.setMagpiePresetForGame(gid, chosen);
+      services.magpie.updateSessionConfig(
+        gameId: gid,
+        presetIdOverride: chosen,
+      );
+    }
+    if (chosen.isEmpty) {
+      showNotice('已将「${game.displayName}」的超分档位重置为跟随插件默认');
+    } else {
+      final preset =
+          MagpiePresetCatalog.resolvePreset(catalog, preferredId: chosen);
+      showNotice('已为「${game.displayName}」设置超分档位：${preset.title}');
+    }
   }
 
   Future<void> _toggleDisableTopmost(Game game) async {

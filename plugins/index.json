@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-21T18:21:00Z",
+  "generatedAt": "2026-12-27T04:04:36Z",
   "plugins": [
     {
       "schemaVersion": 1,
       "id": "locale-emulator",
       "name": "Locale Emulator 转区启动",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "author": "xupefei / KisakiGals",
-      "description": "基于 Locale Emulator (LEProc.exe) 的日文及非 Unicode 游戏转区启动插件；可在游戏详情界面「…」菜单内按作品开启转区开关",
+      "description": "开箱即用的 Locale Emulator（v2.5.0.1 内置核心）转区启动插件，下载即用无需外部安装；内置日语/繁体中文/韩语三套区域配置，可在详情页「…」菜单按作开关",
       "homepage": "https://github.com/xupefei/Locale-Emulator",
       "repository": "https://github.com/xupefei/Locale-Emulator",
       "license": "LGPL-3.0",
-      "minAppVersion": "1.1.0",
+      "minAppVersion": "1.2.1",
       "entry": "main.js",
       "packageType": "zip",
       "category": "启动与转区",
@@ -21,7 +21,7 @@
         "LE",
         "转区",
         "日文",
-        "LEProc"
+        "开箱即用"
       ],
       "permissions": [
         "process.launch",
@@ -31,33 +31,282 @@
       ],
       "settings": [
         {
+          "key": "locale_profile",
+          "label": "默认转区区域",
+          "type": "select",
+          "default": "ja-JP",
+          "description": "使用内置 Locale Emulator 运行时生效的目标区域（默认日语 Shift-JIS）",
+          "options": [
+            {
+              "value": "ja-JP",
+              "label": "日语（日本 · Shift-JIS）"
+            },
+            {
+              "value": "zh-TW",
+              "label": "繁体中文（台湾 · Big5）"
+            },
+            {
+              "value": "ko-KR",
+              "label": "韩语（韩国 · EUC-KR）"
+            }
+          ]
+        },
+        {
           "key": "le_path",
-          "label": "LEProc.exe 路径",
+          "label": "自定义外部 LEProc.exe（可选）",
           "type": "string",
           "default": "",
-          "description": "指向 Locale Emulator 安装目录中的 LEProc.exe（原项目：https://github.com/xupefei/Locale-Emulator）"
+          "description": "留空即自动使用插件内置运行时；高级用户可指定外部 LEProc.exe 覆盖"
         },
         {
           "key": "fallback_normal",
-          "label": "路径缺失时回退普通启动",
+          "label": "运行异常时回退普通启动",
           "type": "bool",
           "default": true,
-          "description": "未配置有效 LEProc.exe 时提示并回退普通启动"
+          "description": "内置或自定义运行时不可用时提示并回退普通启动"
         }
       ],
       "hooks": [
         {
           "event": "onGameLaunch",
           "action": "log",
-          "message": "通过 Locale Emulator (LEProc.exe) 转区启动游戏 #{gameId}"
+          "message": "通过 Locale Emulator 转区启动游戏 #{gameId}"
         }
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/MusaLunar/KisakiGals/main/plugins/dist/locale-emulator-1.0.0.zip",
-      "sha256": "10081ca25156f47d5db3aa0bfb108b3261fd724e5e2560503fb084c6002daf8d",
-      "sizeBytes": 2109,
+      "downloadUrl": "https://raw.githubusercontent.com/MusaLunar/KisakiGals/main/plugins/dist/locale-emulator-2.0.0.zip",
+      "sha256": "7d951d01975a1badda817e050258277c4f041b2c4951597578326ae52abfe312",
+      "sizeBytes": 54636,
       "verified": true,
-      "updatedAt": "2026-11-21",
-      "changelog": "将原有的内置 LE 转区功能独立为插件，支持在游戏详情页「…」菜单内按作品独立开关"
+      "updatedAt": "2026-12-27",
+      "changelog": "内置 Locale Emulator v2.5.0.1 精简核心与日/繁/韩三套区域配置，下载即用无需外部安装"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "magpie-upscaler",
+      "name": "Magpie 无头超分引擎",
+      "version": "1.0.0",
+      "author": "Blinue / KisakiGals",
+      "description": "基于 Blinue/Magpie Magpie.Core 自编译的纯无头原生超分插件，下载即用、不弹出任何 Magpie 窗口或托盘；内置 19 套 Galgame 分档超分预设，支持详情页按作开关、单作选档位与热键随时切换",
+      "homepage": "https://github.com/Blinue/Magpie",
+      "repository": "https://github.com/MusaLunar/KisakiGals",
+      "license": "GPL-3.0",
+      "minAppVersion": "1.2.1",
+      "entry": "main.js",
+      "packageType": "zip",
+      "category": "画质与超分",
+      "tags": [
+        "Magpie",
+        "超分",
+        "Anime4K",
+        "FSR",
+        "无头引擎",
+        "开箱即用"
+      ],
+      "permissions": [
+        "process.launch",
+        "session.listen",
+        "settings.storage",
+        "library.read",
+        "notifications"
+      ],
+      "settings": [
+        {
+          "key": "default_preset",
+          "label": "默认超分档位",
+          "type": "select",
+          "default": "gal_high",
+          "description": "未为单部作品单独指定档位时使用的默认超分预设（可在下方导入自定义 ScalingModes.json）",
+          "options": [
+            {
+              "value": "gal_high",
+              "label": "高档位（4060 笔记本平衡 · 1080p/2K）"
+            },
+            {
+              "value": "gal_very_high",
+              "label": "特高档位（2K/2.5K · 画质 90 分）"
+            },
+            {
+              "value": "gal_ultra_high",
+              "label": "超高档位（4060 台式机平衡 · 2K 首选）"
+            },
+            {
+              "value": "gal_max",
+              "label": "最高档位（2K/2.5K 基本无损）"
+            },
+            {
+              "value": "gal_4k_best",
+              "label": "超分 4K 首选（4K 掉帧率最低）"
+            },
+            {
+              "value": "a4k_low_sharp",
+              "label": "A4K 组合低锐化（1080p · 低负载）"
+            },
+            {
+              "value": "a4k_lite",
+              "label": "A4K 轻量化（1080p · 较低负载）"
+            },
+            {
+              "value": "a4k_ultra_lite",
+              "label": "A4K 超轻量化（极低 GPU 占用）"
+            },
+            {
+              "value": "gal_super",
+              "label": "超级档位（4K 加强 · 高负载）"
+            },
+            {
+              "value": "gal_ultimate",
+              "label": "终极档位（4K 加强 · 高负载）"
+            },
+            {
+              "value": "gal_supreme",
+              "label": "至尊档位（4K 加强 · 极高负载）"
+            },
+            {
+              "value": "gal_4080s",
+              "label": "极限档位（4080S+ 尝鲜）"
+            },
+            {
+              "value": "anime4k",
+              "label": "Anime4K 标准"
+            },
+            {
+              "value": "fsr",
+              "label": "AMD FSR（通用低耗）"
+            },
+            {
+              "value": "fsrcnnx",
+              "label": "FSRCNNX"
+            },
+            {
+              "value": "acnet",
+              "label": "ACNet（动漫线条）"
+            },
+            {
+              "value": "lanczos",
+              "label": "Lanczos（经典插值）"
+            },
+            {
+              "value": "crt_geom",
+              "label": "CRT-Geom（复古扫描线）"
+            },
+            {
+              "value": "integer_2x",
+              "label": "整数缩放 2x"
+            }
+          ]
+        },
+        {
+          "key": "capture_method",
+          "label": "窗口捕获方式",
+          "type": "select",
+          "default": "wgc",
+          "description": "默认使用 Windows Graphics Capture；若老引擎出现黑屏可切换为 GDI 或 Desktop Duplication",
+          "options": [
+            {
+              "value": "wgc",
+              "label": "Graphics Capture（推荐）"
+            },
+            {
+              "value": "dd",
+              "label": "Desktop Duplication"
+            },
+            {
+              "value": "gdi",
+              "label": "GDI（老引擎兼容）"
+            },
+            {
+              "value": "dwm",
+              "label": "DwmSharedSurface"
+            }
+          ]
+        },
+        {
+          "key": "hotkey",
+          "label": "全局超分开关热键",
+          "type": "select",
+          "default": "Win+Alt+A",
+          "description": "游玩会话期间随时开启或退出超分（无需切回管理器）",
+          "options": [
+            {
+              "value": "Win+Alt+A",
+              "label": "Win + Alt + A（默认）"
+            },
+            {
+              "value": "Alt+Shift+A",
+              "label": "Alt + Shift + A"
+            },
+            {
+              "value": "Ctrl+Alt+M",
+              "label": "Ctrl + Alt + M"
+            },
+            {
+              "value": "F11",
+              "label": "F11"
+            },
+            {
+              "value": "DISABLED",
+              "label": "禁用热键"
+            }
+          ]
+        },
+        {
+          "key": "startup_delay_sec",
+          "label": "自动超分启动延迟（秒）",
+          "type": "int",
+          "default": 3,
+          "min": 1,
+          "max": 15,
+          "description": "检测到游戏主窗口后等待稳定再自动进入超分的秒数（自动跳过小于 400×300 的启动器弹窗）"
+        },
+        {
+          "key": "max_frame_rate",
+          "label": "帧率上限（0 为不限）",
+          "type": "int",
+          "default": 0,
+          "min": 0,
+          "max": 240,
+          "description": "限制超分输出帧率以降低笔记本功耗与风扇噪音；0 表示跟随显示器刷新率"
+        },
+        {
+          "key": "windowed_mode",
+          "label": "默认窗口模式超分",
+          "type": "bool",
+          "default": false,
+          "description": "开启后以可移动缩放窗口模式放大，关闭则全屏铺满显示"
+        },
+        {
+          "key": "allow_maximized",
+          "label": "允许缩放已最大化窗口",
+          "type": "bool",
+          "default": true,
+          "description": "部分全屏/无边框窗口化 Galgame 需要开启此项才能正常超分"
+        },
+        {
+          "key": "auto_restore",
+          "label": "失焦切回后自动恢复超分",
+          "type": "bool",
+          "default": true,
+          "description": "切窗查看攻略后再点回游戏窗口时自动重新进入超分"
+        },
+        {
+          "key": "hd_screenshot",
+          "label": "F12 游玩路径优先截取超分高清画面",
+          "type": "bool",
+          "default": true,
+          "description": "超分激活期间按 F12 优先保存 Magpie 超分后的高清 PNG，失败自动回退原始窗口"
+        }
+      ],
+      "hooks": [
+        {
+          "event": "onGameLaunch",
+          "action": "log",
+          "message": "Magpie 无头超分引擎就绪（游戏 #{gameId}）"
+        }
+      ],
+      "downloadUrl": "https://github.com/MusaLunar/KisakiGals/releases/download/plugins-v1/magpie-upscaler-1.0.0.zip",
+      "verified": true,
+      "updatedAt": "2026-12-27",
+      "changelog": "首发基于 Blinue/Magpie Magpie.Core v0.13.0 的纯无头超分引擎，内置 19 套 Galgame 分档超分预设与全套官方着色器"
     }
   ]
 }

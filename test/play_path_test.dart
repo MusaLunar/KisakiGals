@@ -175,4 +175,80 @@ void main() {
 
     tracker.stopTracking(saveSession: false);
   });
+
+  test('SettingsStore persists per-game Magpie enabled flag and preset override',
+      () async {
+    final settings = SettingsStore(db);
+    expect(await settings.magpieEnabledForGame(11), isFalse);
+    expect(await settings.magpiePresetForGame(11), '');
+
+    await settings.setMagpieEnabledForGame(11, true);
+    await settings.setMagpiePresetForGame(11, 'gal_ultra_high');
+
+    expect(await settings.magpieEnabledForGame(11), isTrue);
+    expect(await settings.magpieEnabledForGame(12), isFalse);
+    expect(await settings.magpiePresetForGame(11), 'gal_ultra_high');
+  });
+
+  test(
+      'PlaytimeTracker honors Magpie foreground PID, hotkey chord edge trigger, topmost exclusion, and stop hook',
+      () async {
+    final tracker = PlaytimeTracker();
+    addTearDown(tracker.dispose);
+
+    const gamePid = 5151;
+    const magpiePid = 9999;
+    var currentFg = magpiePid;
+    var chordDown = false;
+    var magpieToggleCount = 0;
+    var sessionStoppedCount = 0;
+    final clearedPidSets = <Set<int>>[];
+
+    tracker.enumerateProcessesFn = () => const [
+          ProcInfo(gamePid, 100, 'gal_main.exe'),
+          ProcInfo(magpiePid, 100, 'MagpieCoreHost.exe'),
+        ];
+    tracker.foregroundPidFn = () => currentFg;
+    tracker.extraForegroundPid = () => magpiePid;
+    tracker.getMagpieHotkey = () => 'Win+Alt+A';
+    tracker.isHotkeyChordDownFn = (_) => chordDown;
+    tracker.onToggleMagpieHotkey = () => magpieToggleCount++;
+    tracker.onSessionStopping = () => sessionStoppedCount++;
+    tracker.onClearTopmost = (pids) {
+      clearedPidSets.add(Set<int>.from(pids));
+      return (matchedWindows: 1, clearedWindows: 1);
+    };
+
+    tracker.startTracking(
+      gameId: 19,
+      exePath: r'C:\Games\Sample\gal_main.exe',
+      directory: '',
+      mode: TimeTrackingMode.foreground,
+      disableTopmost: true,
+      keepDisableTopmost: false,
+    );
+
+    // 等待一个 2s 周期：前台为 Magpie 超分窗口时依然正常计入前台游玩时长，且取消置顶不触碰 Magpie PID
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    expect(tracker.liveSeconds, greaterThanOrEqualTo(2));
+    expect(clearedPidSets, isNotEmpty);
+    expect(clearedPidSets.every((s) => !s.contains(magpiePid)), isTrue);
+
+    // 按下组合热键（上升沿触发一次，长按不重复触发）
+    chordDown = true;
+    tracker.pollHotkeysForTest();
+    tracker.pollHotkeysForTest();
+    expect(magpieToggleCount, 1);
+
+    // 松开后切换到无关第三方前台进程时，热键不误触发
+    chordDown = false;
+    tracker.pollHotkeysForTest();
+    currentFg = 77777;
+    chordDown = true;
+    tracker.pollHotkeysForTest();
+    expect(magpieToggleCount, 1);
+
+    tracker.stopTracking(saveSession: false);
+    expect(sessionStoppedCount, greaterThanOrEqualTo(1));
+  });
 }
